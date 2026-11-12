@@ -22,6 +22,7 @@ public sealed partial class MainWindow
             ProviderAction = HandleProviderAction,
             DeleteModel = DeleteProviderModel,
             DialogClosed = CloseProviderDialog,
+            DictionaryAction = HandleDictionaryAction,
             RefreshLocalModels = () => RefreshLocalModelsButton_Click(this, new RoutedEventArgs()),
             RefreshOfflineModels = async () => await RefreshOfflineModelsAsync(showError: true),
             UseOrDownloadOfflineModel = async id => { if (_offlineModelItems.TryGetValue(id, out var model)) await UseOrDownloadOfflineModelAsync(model); },

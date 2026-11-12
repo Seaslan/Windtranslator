@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Windtranslator.Models;
+using Windtranslator.Services;
+
+internal static class DictionaryControllerProbe
+{
+    public static int Run()
+    {
+        var previous = SynchronizationContext.Current;
+        using var context = new UiContext();
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            var task = Windtranslator.MainWindow.CheckControllerAsync();
+            while (!task.IsCompleted) context.Pump();
+            return task.GetAwaiter().GetResult();
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+    }
+    private sealed class UiContext : SynchronizationContext, IDisposable
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+        public override void Post(SendOrPostCallback callback, object? state) => _queue.Add((callback, state));
+        public override SynchronizationContext CreateCopy() => this;
+        public void Pump() { if (_queue.TryTake(out var item, 20)) item.Callback(item.State); }
+        public void Dispose() => _queue.Dispose();
+    }
+}
+
+namespace Windtranslator.Services
+{
+    public static class Localization
+    {
+        public static string Get(string key) => key;
+        public static string Text(string text, params object?[] arguments) => arguments.Length == 0 ? text : string.Format(text, arguments);
+    }
+}
+
+namespace Windtranslator
+{
+    public enum ContentDialogResult { None, Primary, Secondary }
+
+    public sealed partial class MainWindow
+    {
+        private readonly DictionaryService _dictionaryService;
+        private readonly DictionaryPageStore _dictionaryStore;
+        private readonly SettingsPageStore _settingsStore = new();
+        private SettingsPageState SettingsState => _settingsStore.State;
+        private DictionaryInfo? _dictionaryInfo;
+        private bool _dictionaryInfoLoaded;
+        private bool _dictionaryInfoLoading;
+        private CancellationTokenSource? _dictionarySearchCts;
+        private readonly CancellationTokenSource _dictionaryLifetime = new();
+        private bool _isWindowClosed;
+        private string _currentPageTag = "Dictionary";
+
+        private MainWindow(DictionaryService service)
+        {
+            _dictionaryService = service;
+            _dictionaryStore = new DictionaryPageStore { QueryChanged = DictionaryQueryChanged };
+        }
+
+        public static async Task<int> CheckControllerAsync()
+        {
+            var checks = 0;
+            void Check(bool condition, string message) { if (!condition) throw new Exception(message); checks++; }
+            var uiThread = Environment.CurrentManagedThreadId;
+            var directory = Path.Combine(Path.GetTempPath(), "Windtranslator-Dictionary-Controller-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var csv = Path.Combine(directory, "source.csv");
+            File.WriteAllText(csv, "word,translation\napple,苹果\napple pie,苹果派\nbanana,香蕉", Encoding.UTF8);
+            var service = new DictionaryService(Path.Combine(directory, "app"));
+            await service.ImportAsync(csv, null, default);
+            var window = new MainWindow(service);
+            window._dictionaryStore.Subscribe(() => Check(Environment.CurrentManagedThreadId == uiThread, "Dictionary store updated off UI thread"));
+            window._settingsStore.Subscribe(() => Check(Environment.CurrentManagedThreadId == uiThread, "Settings store updated off UI thread"));
+            await window.LoadDictionaryInfoAsync();
+            Check(window._dictionaryInfo?.EntryCount == 3, "Load metadata");
+            Check(window._settingsStore.State.Dictionary == window._dictionaryInfo, "Metadata shared with settings");
+            window.DictionaryQueryChanged("ap");
+            window.DictionaryQueryChanged("ba");
+            await Task.Delay(450);
+            Check(window._dictionaryStore.State.Results.Single().Word == "banana", "Latest query wins");
+            Check(!window._dictionaryStore.State.IsSearching, "Latest query resets progress");
+            window.DictionaryQueryChanged("apple");
+            window.DictionaryQueryChanged("");
+            await Task.Delay(350);
+            Check(window._dictionaryStore.State.Results.Count == 0 && !window._dictionaryStore.State.IsSearching, "Clear during debounce prevents refill");
+            window.DictionaryQueryChanged("ap");
+            await window.SearchDictionaryAsync(immediate: true);
+            Check(window._dictionaryStore.State.Results.Count == 2 && window._dictionaryStore.State.SelectedIndex == 0, "Enter/button immediately searches");
+            var before = window._dictionaryStore.State;
+            window.DictionaryQueryChanged("ap");
+            Check(ReferenceEquals(before, window._dictionaryStore.State), "Controlled input ignores identical updates");
+            window.DictionaryQueryChanged("ba");
+            window._currentPageTag = "Settings";
+            window.CancelDictionarySearch();
+            await Task.Delay(350);
+            Check(window._dictionaryStore.State.Results.Count == 0, "Navigating away prevents refill");
+            window._currentPageTag = "Dictionary";
+            await window.SearchDictionaryAsync(immediate: true);
+            Check(window._dictionaryStore.State.Results.Single().Word == "banana", "Returning can resume query");
+            window._settingsStore.Update(s => s with { DictionaryBusy = true });
+            window.DictionaryQueryChanged("ap");
+            await Task.Delay(350);
+            Check(!window._dictionaryStore.State.IsSearching && window._dictionaryStore.State.Results.Count == 0, "No query queued during import");
+            window._settingsStore.Update(s => s with { DictionaryBusy = false });
+            await window.SearchDictionaryAsync(immediate: true);
+            Check(window._dictionaryStore.State.Results.Count == 2, "Query resumes after import");
+            window.DictionaryQueryChanged("ba");
+            window._isWindowClosed = true;
+            window.CancelDictionarySearch();
+            window._dictionaryLifetime.Cancel();
+            var closedState = window._dictionaryStore.State;
+            await Task.Delay(350);
+            Check(ReferenceEquals(closedState, window._dictionaryStore.State), "Closing prevents further store updates");
+            return checks;
+        }
+    }
+}

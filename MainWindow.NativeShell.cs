@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private NavigationViewItem HomeNavigationItem = null!;
     private NavigationViewItem ImageNavigationItem = null!;
     private NavigationViewItem FileNavigationItem = null!;
+    private NavigationViewItem DictionaryNavigationItem = null!;
     private NavigationViewItem SettingsNavigationItem = null!;
     private NavigationViewItem AboutNavigationItem = null!;
     private Border TitleBarDragRegion = null!;
@@ -27,6 +28,7 @@ public sealed partial class MainWindow
     private ContentControl SettingsPageHost = null!;
     private ContentControl ImagePageHost = null!;
     private ContentControl FilePageHost = null!;
+    private ContentControl DictionaryPageHost = null!;
     private ContentControl AboutPageHost = null!;
     private Grid MiniWindowGrid = null!;
     private ContentControl MiniPageHost = null!;
@@ -52,6 +54,7 @@ public sealed partial class MainWindow
         HomeNavigationItem = new NavigationViewItem { Icon = new SymbolIcon(Symbol.Home), Content = Localization.Get("S3e0d676d2d85073d"), Tag = "Home" };
         ImageNavigationItem = new NavigationViewItem { Icon = new SymbolIcon(Symbol.Pictures), Content = Localization.Get("S0c84c73f4b24b3b8"), Tag = "Image" };
         FileNavigationItem = new NavigationViewItem { Icon = new SymbolIcon(Symbol.Document), Content = Localization.Get("S822ba2796e8de87e"), Tag = "File" };
+        DictionaryNavigationItem = new NavigationViewItem { Icon = new FontIcon { Glyph = "\uE82D" }, Content = Localization.Text("词典"), Tag = "Dictionary" };
         SettingsNavigationItem = new NavigationViewItem { Content = Localization.Get("Sdf3d58c7d84b85f2"), Tag = "Settings" };
         SettingsNavigationItem.Icon = new AnimatedIcon
         {
@@ -76,6 +79,7 @@ public sealed partial class MainWindow
         SidebarNavigationView.MenuItems.Add(HomeNavigationItem);
         SidebarNavigationView.MenuItems.Add(ImageNavigationItem);
         SidebarNavigationView.MenuItems.Add(FileNavigationItem);
+        SidebarNavigationView.MenuItems.Add(DictionaryNavigationItem);
         SidebarNavigationView.MenuItems.Add(SettingsNavigationItem);
         SidebarNavigationView.FooterMenuItems.Add(AboutNavigationItem);
         SidebarNavigationView.SelectionChanged += SidebarNavigationView_SelectionChanged;
@@ -106,6 +110,7 @@ public sealed partial class MainWindow
         SettingsPageHost = Host(); Grid.SetRow(SettingsPageHost, 2); content.Children.Add(SettingsPageHost);
         ImagePageHost = Host(); Grid.SetRow(ImagePageHost, 2); content.Children.Add(ImagePageHost);
         FilePageHost = Host(); Grid.SetRow(FilePageHost, 2); content.Children.Add(FilePageHost);
+        DictionaryPageHost = Host(); Grid.SetRow(DictionaryPageHost, 2); content.Children.Add(DictionaryPageHost);
         AboutPageHost = Host(); Grid.SetRow(AboutPageHost, 2); content.Children.Add(AboutPageHost);
         SidebarNavigationView.Content = content;
 

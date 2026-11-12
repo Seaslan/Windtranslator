@@ -1020,4 +1020,228 @@
   <data name="S5abb3406155b1520" xml:space="preserve">
     <value>已取消收藏。</value>
   </data>
+  <data name="S854581a8f04ce575" xml:space="preserve">
+    <value>词典</value>
+    <comment>词典</comment>
+  </data>
+  <data name="S5eb6d1b705e16608" xml:space="preserve">
+    <value>导入词库，在本机离线查询英文单词与释义。</value>
+    <comment>导入词库，在本机离线查询英文单词与释义。</comment>
+  </data>
+  <data name="Sa465b0f889b49a00" xml:space="preserve">
+    <value>输入英文单词或短语</value>
+    <comment>输入英文单词或短语</comment>
+  </data>
+  <data name="S5935bb8194aba677" xml:space="preserve">
+    <value>查词</value>
+    <comment>查词</comment>
+  </data>
+  <data name="S4b84c27a70a6aadc" xml:space="preserve">
+    <value>候选词</value>
+    <comment>候选词</comment>
+  </data>
+  <data name="S8da1c61296a3261c" xml:space="preserve">
+    <value>查找单词，理解每个词义</value>
+    <comment>查找单词，理解每个词义</comment>
+  </data>
+  <data name="Se85e9659a066ed17" xml:space="preserve">
+    <value>尚未导入词典</value>
+    <comment>尚未导入词典</comment>
+  </data>
+  <data name="S03ff2b712a078b21" xml:space="preserve">
+    <value>输入英文单词或短语，支持完整词条和前缀查询。</value>
+    <comment>输入英文单词或短语，支持完整词条和前缀查询。</comment>
+  </data>
+  <data name="S8d9ffa955e6e7951" xml:space="preserve">
+    <value>软件不附带词库。请先在设置中导入 ECDICT 词典文件，之后即可离线查词。</value>
+    <comment>软件不附带词库。请先在设置中导入 ECDICT 词典文件，之后即可离线查词。</comment>
+  </data>
+  <data name="S5a208ce3dfc174ee" xml:space="preserve">
+    <value>词典设置</value>
+    <comment>词典设置</comment>
+  </data>
+  <data name="S9a163c95033b9139" xml:space="preserve">
+    <value>中文释义</value>
+    <comment>中文释义</comment>
+  </data>
+  <data name="S2e1b600c5e0bd0ef" xml:space="preserve">
+    <value>英文释义</value>
+    <comment>英文释义</comment>
+  </data>
+  <data name="S7bc95704eda94d93" xml:space="preserve">
+    <value>词性</value>
+    <comment>词性</comment>
+  </data>
+  <data name="S7b9171f804bb616d" xml:space="preserve">
+    <value>词形变化</value>
+    <comment>词形变化</comment>
+  </data>
+  <data name="Scf13a5719d0ac2eb" xml:space="preserve">
+    <value>考试与词汇标签</value>
+    <comment>考试与词汇标签</comment>
+  </data>
+  <data name="Saa1bebfd0cc0a210" xml:space="preserve">
+    <value>柯林斯星级：{0}</value>
+    <comment>柯林斯星级：{0}</comment>
+  </data>
+  <data name="S3ed6b9c113207000" xml:space="preserve">
+    <value>牛津 3000 核心词汇</value>
+    <comment>牛津 3000 核心词汇</comment>
+  </data>
+  <data name="Sf09901bfff4d82af" xml:space="preserve">
+    <value>BNC 词频排名：{0}</value>
+    <comment>BNC 词频排名：{0}</comment>
+  </data>
+  <data name="S0ff59341cacc875d" xml:space="preserve">
+    <value>当代语料库词频排名：{0}</value>
+    <comment>当代语料库词频排名：{0}</comment>
+  </data>
+  <data name="S55191ed020074d7a" xml:space="preserve">
+    <value>过去式</value>
+    <comment>过去式</comment>
+  </data>
+  <data name="S45e8737e46638c90" xml:space="preserve">
+    <value>过去分词</value>
+    <comment>过去分词</comment>
+  </data>
+  <data name="Sadbd1f41b1f402eb" xml:space="preserve">
+    <value>现在分词</value>
+    <comment>现在分词</comment>
+  </data>
+  <data name="S3f1df5f7618b8b0d" xml:space="preserve">
+    <value>第三人称单数</value>
+    <comment>第三人称单数</comment>
+  </data>
+  <data name="S1c9f1cffaf72ce21" xml:space="preserve">
+    <value>比较级</value>
+    <comment>比较级</comment>
+  </data>
+  <data name="S62b7942b610d90a2" xml:space="preserve">
+    <value>最高级</value>
+    <comment>最高级</comment>
+  </data>
+  <data name="Sb9fa9cae7c159dd7" xml:space="preserve">
+    <value>复数</value>
+    <comment>复数</comment>
+  </data>
+  <data name="S165fecf51cb9d982" xml:space="preserve">
+    <value>原形</value>
+    <comment>原形</comment>
+  </data>
+  <data name="S67fce14875e566f5" xml:space="preserve">
+    <value>原形变换类型</value>
+    <comment>原形变换类型</comment>
+  </data>
+  <data name="Sd7a1edc0e895b9c8" xml:space="preserve">
+    <value>中考</value>
+    <comment>中考</comment>
+  </data>
+  <data name="Sab891bbb2a97b39d" xml:space="preserve">
+    <value>高考</value>
+    <comment>高考</comment>
+  </data>
+  <data name="S92b107d5d61a5a62" xml:space="preserve">
+    <value>四级</value>
+    <comment>四级</comment>
+  </data>
+  <data name="Sda92616b693e735e" xml:space="preserve">
+    <value>六级</value>
+    <comment>六级</comment>
+  </data>
+  <data name="S0fdbc438e906a5ae" xml:space="preserve">
+    <value>考研</value>
+    <comment>考研</comment>
+  </data>
+  <data name="S55e36d0e950f1e40" xml:space="preserve">
+    <value>软件不附带词库。支持 ECDICT UTF-8 CSV 和 SQLite（.db、.sqlite、.sqlite3）文件；压缩包请先解压。</value>
+    <comment>软件不附带词库。支持 ECDICT UTF-8 CSV 和 SQLite（.db、.sqlite、.sqlite3）文件；压缩包请先解压。</comment>
+  </data>
+  <data name="S6b1fca9687a2a86d" xml:space="preserve">
+    <value>获取 ECDICT 词典文件</value>
+    <comment>获取 ECDICT 词典文件</comment>
+  </data>
+  <data name="S1e9f3d897d861d72" xml:space="preserve">
+    <value>{0:N0} 个词条 · 导入于 {1}</value>
+    <comment>{0:N0} 个词条 · 导入于 {1}</comment>
+  </data>
+  <data name="S48c0179637d1c190" xml:space="preserve">
+    <value>导入词典</value>
+    <comment>导入词典</comment>
+  </data>
+  <data name="Se3053f0b844d8ef3" xml:space="preserve">
+    <value>替换词典</value>
+    <comment>替换词典</comment>
+  </data>
+  <data name="Sdaf393889d01b691" xml:space="preserve">
+    <value>移除词典</value>
+    <comment>移除词典</comment>
+  </data>
+  <data name="S7a46d6e8068f381c" xml:space="preserve">
+    <value>移除应用中保存的词典？你导入的原始文件将保留。</value>
+    <comment>移除应用中保存的词典？你导入的原始文件将保留。</comment>
+  </data>
+  <data name="Sfc3efd270d6e05b1" xml:space="preserve">
+    <value>无法读取词典，请在设置中重新导入。</value>
+    <comment>无法读取词典，请在设置中重新导入。</comment>
+  </data>
+  <data name="Sc08800e991e27426" xml:space="preserve">
+    <value>已移除词典。</value>
+    <comment>已移除词典。</comment>
+  </data>
+  <data name="S2bcef64bcb430d24" xml:space="preserve">
+    <value>无法移除词典，请稍后重试。</value>
+    <comment>无法移除词典，请稍后重试。</comment>
+  </data>
+  <data name="Sbd3e961689601398" xml:space="preserve">
+    <value>正在导入词典…</value>
+    <comment>正在导入词典…</comment>
+  </data>
+  <data name="S832b86a1fbd19eea" xml:space="preserve">
+    <value>正在导入：已处理 {0:N0} 个词条…</value>
+    <comment>正在导入：已处理 {0:N0} 个词条…</comment>
+  </data>
+  <data name="Sb3fbbf7ff8199ee8" xml:space="preserve">
+    <value>词典导入完成，共 {0:N0} 个词条。</value>
+    <comment>词典导入完成，共 {0:N0} 个词条。</comment>
+  </data>
+  <data name="S8747f464f1108fd8" xml:space="preserve">
+    <value>导入已取消，原有词典已保留。</value>
+    <comment>导入已取消，原有词典已保留。</comment>
+  </data>
+  <data name="S25c0e51adc5f7c55" xml:space="preserve">
+    <value>导入失败。请确认文件为有效的 ECDICT CSV 或 SQLite 词典，并检查可用磁盘空间。原有词典已保留。</value>
+    <comment>导入失败。请确认文件为有效的 ECDICT CSV 或 SQLite 词典，并检查可用磁盘空间。原有词典已保留。</comment>
+  </data>
+  <data name="Sa6f349c2a3d13dde" xml:space="preserve">
+    <value>正在查词…</value>
+    <comment>正在查词…</comment>
+  </data>
+  <data name="Sc94a75f85e306ac4" xml:space="preserve">
+    <value>未找到匹配的词条，请检查拼写或尝试较短的前缀。</value>
+    <comment>未找到匹配的词条，请检查拼写或尝试较短的前缀。</comment>
+  </data>
+  <data name="S12ebcb130054a611" xml:space="preserve">
+    <value>显示前 50 个匹配词条，请继续输入以缩小范围。</value>
+    <comment>显示前 50 个匹配词条，请继续输入以缩小范围。</comment>
+  </data>
+  <data name="S414e8d48ee1905e2" xml:space="preserve">
+    <value>找到 {0} 个词条</value>
+    <comment>找到 {0} 个词条</comment>
+  </data>
+  <data name="S8bf36829d0cfb2d6" xml:space="preserve">
+    <value>查词失败，请在设置中检查或重新导入词典。</value>
+    <comment>查词失败，请在设置中检查或重新导入词典。</comment>
+  </data>
+  <data name="S65b561dfaf444e57" xml:space="preserve">
+    <value>软件不附带词库。支持 ECDICT CSV、SQLite（.db、.sqlite、.sqlite3）和 StarDict（.ifo）词典。</value>
+    <comment>软件不附带词库。支持 ECDICT CSV、SQLite（.db、.sqlite、.sqlite3）和 StarDict（.ifo）词典。</comment>
+  </data>
+  <data name="S64858618902b7dc5" xml:space="preserve">
+    <value>从发布页下载的 StarDict 词典请先解压，再选择 .ifo 文件；同名的 .idx（或 .idx.gz）和 .dict（或 .dict.dz）文件应放在同一目录，无需转换。</value>
+    <comment>从发布页下载的 StarDict 词典请先解压，再选择 .ifo 文件；同名的 .idx（或 .idx.gz）和 .dict（或 .dict.dz）文件应放在同一目录，无需转换。</comment>
+  </data>
+  <data name="Sc43874f0eefe1eeb" xml:space="preserve">
+    <value>导入失败。请确认词典格式有效且磁盘空间充足。导入 StarDict 时请选择 .ifo，并将同名 .idx（或 .idx.gz）及 .dict（或 .dict.dz）文件保留在同一目录。原有词典已保留。</value>
+    <comment>导入失败。请确认词典格式有效且磁盘空间充足。导入 StarDict 时请选择 .ifo，并将同名 .idx（或 .idx.gz）及 .dict（或 .dict.dz）文件保留在同一目录。原有词典已保留。</comment>
+  </data>
 </root>

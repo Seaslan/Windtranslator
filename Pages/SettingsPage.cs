@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Windtranslator.Services;
+using Windtranslator.Models;
 using static Microsoft.UI.Reactor.Factories;
 
 namespace Windtranslator;
@@ -57,6 +58,11 @@ public sealed record SettingsPageState
     public bool AlwaysOnTop { get; init; }
     public bool EnterToTranslate { get; init; }
     public bool Realtime { get; init; }
+    public DictionaryInfo? Dictionary { get; init; }
+    public bool DictionaryBusy { get; init; }
+    public bool DictionaryCanCancel { get; init; }
+    public bool DictionaryConfirmRemove { get; init; }
+    public string DictionaryStatus { get; init; } = string.Empty;
     public int HistoryLimitIndex { get; init; } = 2;
     public double PanelWidth { get; init; } = 760;
     public IReadOnlySet<string> Expanded { get; init; } = new HashSet<string>();
@@ -79,6 +85,7 @@ public sealed class SettingsPageStore
     public Action RefreshOfflineModels { get; init; } = () => { };
     public Action<string> UseOrDownloadOfflineModel { get; init; } = _ => { };
     public Action<string> DeleteOfflineModel { get; init; } = _ => { };
+    public Action<string> DictionaryAction { get; init; } = _ => { };
     public Action Subscribe(Action callback) { Changed += callback; return () => Changed -= callback; }
     public void Update(Func<SettingsPageState, SettingsPageState> update)
     {
@@ -114,7 +121,8 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
                 ProviderSettingsUi.Ai(store, state),
                 ImageSettings(state), LocalSettings(state), OfflineSettings(state),
                 SettingsUi.Section("Sa1a42cd9b16e2162").Margin(4, 16, 4, 0),
-                General(state), Input(state), History(state), Realtime(state),
+                General(state), Input(state), History(state), DictionarySettingsUi.Card(store, state), Realtime(state),
+                DictionarySettingsUi.ConfirmRemove(store, state),
                 ProviderSettingsUi.Dialog(store, state))
                 .Width(state.PanelWidth).MaxWidth(760).HAlign(HorizontalAlignment.Center)
                 .Padding(36, 36, 36, 16))

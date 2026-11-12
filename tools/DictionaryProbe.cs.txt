@@ -1,0 +1,332 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Windtranslator.Models;
+using Windtranslator.Services;
+
+internal static class DictionaryProbe
+{
+    private static int _assertions;
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+        _assertions++;
+    }
+    private static async Task Fails(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception ex) when (ex is InvalidDataException or Microsoft.VisualBasic.FileIO.MalformedLineException or DecoderFallbackException or FileNotFoundException)
+        { _assertions++; return; }
+        throw new Exception("Invalid import unexpectedly succeeded.");
+    }
+    private static async Task Canceled(Func<Task> action)
+    {
+        try { await action(); }
+        catch (OperationCanceledException) { _assertions++; return; }
+        throw new Exception("Cancellation was ignored.");
+    }
+    private static string Quote(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+    private static void Csv(string file, string header, params string[][] rows) => File.WriteAllText(file,
+        header + "\r\n" + string.Join("\r\n", rows.Select(row => string.Join(",", row.Select(Quote)))), new UTF8Encoding(true));
+
+    public static async Task Main(string[] args)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "Windtranslator-Dictionary-Data-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var service = new DictionaryService(Path.Combine(directory, "app"));
+        Check(await service.GetInfoAsync() is null, "Empty state");
+        Check(!Directory.Exists(Path.Combine(directory, "app")), "No empty directory on startup");
+        Check((await service.SearchAsync("apple", default)).Count == 0, "Search without dictionary");
+        var csv = Path.Combine(directory, "词典.csv");
+        const string header = "word,phonetic,definition,translation,pos,collins,oxford,tag,bnc,frq,exchange";
+        Csv(csv, header,
+            ["Apple", "æpl", "first", "旧", "", "", "", "", "", "", ""],
+            ["apple", "ˈæpəl", "fruit, or a \"tree\"\nsecond line", "苹果\\n苹果树", "n:100", "4", "1", "cet4 gk", "10", "20", "s:apples"],
+            ["apple pie", "", "dessert", "苹果派", "", "", "", "", "", "", ""],
+            ["can't", "", "cannot", "不能", "", "", "", "", "", "", ""],
+            ["%literal", "", "percent", "百分号", "", "", "", "", "", "", ""],
+            ["_literal", "", "underscore", "下划线", "", "", "", "", "", "", ""],
+            [" ", "", "empty", "空", "", "", "", "", "", "", ""]);
+        var beforeSource = File.ReadAllBytes(csv);
+        var info = await service.ImportAsync(csv, null, default);
+        Check(info.EntryCount == 5, "Duplicates replace, blank words skipped");
+        Check(info.FileName == "词典.csv", "Unicode filename");
+        Check(beforeSource.SequenceEqual(File.ReadAllBytes(csv)), "CSV source unchanged");
+        Check((await service.GetInfoAsync()) == info, "Metadata persistence");
+        Check((await new DictionaryService(Path.Combine(directory, "app")).GetInfoAsync()) == info, "Restart restores metadata");
+        var entries = await service.SearchAsync("  APPLE  ", default);
+        Check(entries.Count == 2, "Case and whitespace normalization");
+        Check(entries[0].Word == "apple" && entries[1].Word == "apple pie", "Exact match first");
+        Check(entries[0].Definition == "fruit, or a \"tree\"\nsecond line", "CSV comma, quotes, multiline");
+        Check(entries[0].Translation == "苹果\n苹果树", "Chinese and escaped newlines");
+        Check(entries[0].Exchange == "s:apples" && entries[0].Phonetic == "ˈæpəl", "Optional metadata retained");
+        Check((await service.SearchAsync("can't", default)).Single().Word == "can't", "Apostrophe is literal");
+        Check((await service.SearchAsync("%", default)).Single().Word == "%literal", "Percent is literal");
+        Check((await service.SearchAsync("_", default)).Single().Word == "_literal", "Underscore is literal");
+        Check((await service.SearchAsync("x' OR 1=1 --", default)).Count == 0, "SQL injection is literal");
+        Check((await service.SearchAsync("", default)).Count == 0, "Empty query");
+        Check((await service.SearchAsync("absent", default)).Count == 0, "No match");
+
+        var bad = Path.Combine(directory, "bad.csv");
+        Csv(bad, "word,phonetic", ["invalid", "abc"]);
+        await Fails(() => service.ImportAsync(bad, null, default));
+        Check((await service.GetInfoAsync()) == info, "Missing required columns preserves dictionary");
+        Csv(bad, "word,translation", [" ", "empty"]);
+        await Fails(() => service.ImportAsync(bad, null, default));
+        Csv(bad, "word,translation", ["too", "many", "columns"]);
+        await Fails(() => service.ImportAsync(bad, null, default));
+        File.WriteAllText(bad, "word,translation\n\"unclosed,invalid");
+        await Fails(() => service.ImportAsync(bad, null, default));
+        File.WriteAllBytes(bad, [119, 111, 114, 100, 44, 116, 114, 97, 110, 115, 108, 97, 116, 105, 111, 110, 10, 255, 44, 120]);
+        await Fails(() => service.ImportAsync(bad, null, default));
+        await Fails(() => service.ImportAsync(Path.Combine(directory, "missing.csv"), null, default));
+        Check((await service.GetInfoAsync()) == info, "All failures preserve dictionary");
+        Check(Directory.GetFiles(Path.Combine(directory, "app")).Length == 1, "Failed temp databases cleaned up");
+
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        await Canceled(() => service.ImportAsync(csv, null, canceled.Token));
+        await Canceled(() => service.SearchAsync("apple", canceled.Token));
+        var large = Path.Combine(directory, "large.csv");
+        Csv(large, "word,translation", Enumerable.Range(0, 6000).Select(i => new[] { "prefix" + i.ToString("D5"), "释义" }).ToArray());
+        using var duringImport = new CancellationTokenSource();
+        await Canceled(() => service.ImportAsync(large, new InlineProgress(_ => duringImport.Cancel()), duringImport.Token));
+        Check((await service.GetInfoAsync()) == info, "Canceled import preserves dictionary");
+        Check(Directory.GetFiles(Path.Combine(directory, "app")).Length == 1, "Canceled temp database cleaned up");
+        var progressCount = 0;
+        var largeInfo = await service.ImportAsync(large, new InlineProgress(_ => progressCount++), default);
+        Check(largeInfo.EntryCount == 6000 && progressCount == 3, "Large import and progress");
+        entries = await service.SearchAsync("prefix", default);
+        Check(entries.Count == 50, "Result limit");
+        Check((await service.SearchAsync("prefix05999", default)).Single().Word == "prefix05999", "Exact match past first result batch");
+        var parallel = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => service.SearchAsync("prefix0", default)));
+        Check(parallel.All(items => items.Count == 50), "Concurrent searches serialize correctly");
+        Check((await service.SearchAsync("apple", default)).Count == 0, "Replacement removes old entries");
+
+        var database = Path.Combine(directory, "source.sqlite");
+        CreateDatabase(database, "CREATE TABLE stardict(word TEXT, definition TEXT, translation TEXT, exchange TEXT); INSERT INTO stardict VALUES ('hello', NULL, '你好', 's:hellos'); INSERT INTO stardict VALUES ('world', 'the earth', NULL, NULL);");
+        var databaseBytes = File.ReadAllBytes(database);
+        var databaseInfo = await service.ImportAsync(database, null, default);
+        Check(databaseInfo.EntryCount == 2, "SQLite import");
+        Check(databaseBytes.SequenceEqual(File.ReadAllBytes(database)), "SQLite source unchanged");
+        entries = await service.SearchAsync("hello", default);
+        Check(entries.Single().Translation == "你好" && entries[0].Definition == "", "SQLite null and Chinese values");
+        Check(entries[0].Exchange == "s:hellos" && entries[0].Phonetic == "", "SQLite missing optional columns");
+        var invalidDb = Path.Combine(directory, "invalid.db");
+        CreateDatabase(invalidDb, "CREATE TABLE stardict(word TEXT, phonetic TEXT);");
+        await Fails(() => service.ImportAsync(invalidDb, null, default));
+        Check((await service.GetInfoAsync()) == databaseInfo, "Invalid schema preserves old database");
+        File.WriteAllText(invalidDb, "not a database");
+        await Fails(() => service.ImportAsync(invalidDb, null, default));
+        Check((await service.SearchAsync("hello", default)).Count == 1, "Corrupt database preserves old results");
+
+        await VerifyStarDict(directory);
+
+        await service.RemoveAsync();
+        Check(await service.GetInfoAsync() is null, "Remove clears dictionary");
+        Check(File.Exists(csv) && File.Exists(database), "Remove preserves original files");
+        Check((await service.SearchAsync("hello", default)).Count == 0, "No results after removal");
+        await service.RemoveAsync();
+        Check(true, "Remove is idempotent");
+
+        if (args.Length > 0 && File.Exists(args[0]))
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var realInfo = await service.ImportAsync(args[0], null, default);
+            Console.WriteLine($"ECDICT dataset: {realInfo.EntryCount:N0} entries in {stopwatch.Elapsed.TotalSeconds:F1}s");
+            Check(realInfo.EntryCount > 0, "Real ECDICT import");
+            stopwatch.Restart();
+            entries = await service.SearchAsync("apple", default);
+            var expectedWord = "apple";
+            if (entries.Count == 0) { expectedWord = "'hood"; entries = await service.SearchAsync(expectedWord, default); }
+            Check(entries.Any(e => e.Word.Equals(expectedWord, StringComparison.OrdinalIgnoreCase)), "Real ECDICT exact entry");
+            Check(entries[0].Translation.Length > 0, "Real ECDICT translation");
+            Console.WriteLine($"Indexed lookup: {stopwatch.Elapsed.TotalMilliseconds:F1}ms; {entries[0].Word}: {entries[0].Translation}");
+        }
+        if (args.Contains("--stress"))
+        {
+            const int stressCount = 760000;
+            var stressFile = Path.Combine(directory, "stress.csv");
+            using (var writer = new StreamWriter(stressFile, false, Encoding.UTF8))
+            {
+                writer.WriteLine(header);
+                for (var i = 0; i < stressCount; i++)
+                    writer.WriteLine($"word{i:D7},fəˈnetɪk,an English definition,中文释义\\n第二行释义,n:100,3,1,cet4 gk,100,200,s:words");
+            }
+            var managedBefore = GC.GetTotalMemory(true);
+            var stopwatch = Stopwatch.StartNew();
+            var stressInfo = await service.ImportAsync(stressFile, null, default);
+            var importTime = stopwatch.Elapsed;
+            Check(stressInfo.EntryCount == stressCount, "760,000-entry import");
+            stopwatch.Restart();
+            entries = await service.SearchAsync("word0759999", default);
+            var queryTime = stopwatch.Elapsed;
+            Check(entries.Single().Word == "word0759999", "Large dictionary exact lookup");
+            Check((await service.SearchAsync("word", default)).Count == 50, "Large dictionary bounded prefix lookup");
+            var retainedBytes = GC.GetTotalMemory(true) - managedBefore;
+            Check(retainedBytes < 16 * 1024 * 1024, "Large dictionary must not be retained in managed memory");
+            Console.WriteLine($"760,000-entry stress: import {importTime.TotalSeconds:F1}s, lookup {queryTime.TotalMilliseconds:F1}ms, retained managed memory change {retainedBytes / 1048576d:F2} MiB.");
+        }
+        var controllerAssertions = DictionaryControllerProbe.Run();
+        Console.WriteLine($"Passed {_assertions} dictionary data assertions and {controllerAssertions} controller assertions. Data: {directory}");
+    }
+
+    private sealed class InlineProgress(Action<long> action) : IProgress<long>
+    {
+        public void Report(long value) => action(value);
+    }
+
+    private static string StarDict(string directory, string name, string? types, bool wide, bool compressed,
+        params (string Word, byte[] Data)[] entries)
+    {
+        var stem = Path.Combine(directory, name);
+        using var index = new MemoryStream();
+        using var data = new MemoryStream();
+        foreach (var entry in entries)
+        {
+            index.Write(Encoding.UTF8.GetBytes(entry.Word));
+            index.WriteByte(0);
+            Span<byte> number = stackalloc byte[8];
+            if (wide) BinaryPrimitives.WriteUInt64BigEndian(number, (ulong)data.Length);
+            else BinaryPrimitives.WriteUInt32BigEndian(number, (uint)data.Length);
+            index.Write(number[..(wide ? 8 : 4)]);
+            BinaryPrimitives.WriteUInt32BigEndian(number, (uint)entry.Data.Length);
+            index.Write(number[..4]);
+            data.Write(entry.Data);
+        }
+        void Write(string path, byte[] bytes)
+        {
+            if (!compressed) { File.WriteAllBytes(path, bytes); return; }
+            using var file = File.Create(path);
+            using var gzip = new GZipStream(file, CompressionLevel.Fastest);
+            gzip.Write(bytes);
+        }
+        Write(stem + (compressed ? ".idx.gz" : ".idx"), index.ToArray());
+        Write(stem + (compressed ? ".dict.dz" : ".dict"), data.ToArray());
+        File.WriteAllText(stem + ".ifo", $"StarDict's dict ifo file\nversion={(wide ? "3.0.0" : "2.4.2")}\nwordcount={entries.Length}\nidxfilesize={index.Length}\nbookname=测试词库\n"
+            + (wide ? "idxoffsetbits=64\n" : "") + (types is null ? "" : "sametypesequence=" + types + "\n"), new UTF8Encoding(false));
+        return stem + ".ifo";
+    }
+
+    private static async Task VerifyStarDict(string directory)
+    {
+        var app = Path.Combine(directory, "star-app");
+        var service = new DictionaryService(app);
+        static byte[] Text(string text) => Encoding.UTF8.GetBytes(text);
+        var plain = StarDict(directory, "plain", "m", false, false,
+            ("Apple", Text("*[ˈæpəl]   -K3\nn. 苹果\n苹果树")), ("apple", Text("另一种释义")),
+            ("apple pie", Text("苹果派")), ("中文", Text("中文词条")));
+        var originalIndex = File.ReadAllBytes(Path.ChangeExtension(plain, ".idx"));
+        var info = await service.ImportAsync(plain, null, default);
+        Check(info.EntryCount == 3, "StarDict normalized duplicate headwords");
+        var entries = await service.SearchAsync("APPLE", default);
+        Check(entries.Count == 2 && entries[0].Word == "Apple", "StarDict exact and prefix search");
+        Check(entries[0].Phonetic == "ˈæpəl", "StarDict ECDICT phonetic prefix");
+        Check(entries[0].Translation == "-K3\nn. 苹果\n苹果树\n\n另一种释义", "StarDict duplicate senses and annotations retained");
+        Check((await service.SearchAsync("中文", default)).Single().Translation == "中文词条", "StarDict UTF-8 words and meanings");
+        Check(originalIndex.SequenceEqual(File.ReadAllBytes(Path.ChangeExtension(plain, ".idx"))), "StarDict original index untouched");
+
+        var singleText = StarDict(directory, "single-text", "m", false, false,
+            ("annotated", Text("  *[sound]  note  \r\n  definition \r\n  second  \0\0")),
+            ("only-phonetic", Text("*[sound]")),
+            ("only-note", Text("*[sound]  note")),
+            ("ordinary", Text("  first\r\nsecond  ")),
+            ("empty", Array.Empty<byte>()));
+        await service.ImportAsync(singleText, null, default);
+        var annotated = (await service.SearchAsync("annotated", default)).Single();
+        Check(annotated.Phonetic == "sound" && annotated.Translation == "note\ndefinition \n  second", "Single text trims phonetics and annotations, normalizes CRLF and trailing NULs");
+        Check((await service.SearchAsync("only-phonetic", default)).Single().Translation == "", "Single text phonetic without definition");
+        Check((await service.SearchAsync("only-note", default)).Single().Translation == "note", "Single text phonetic with annotation only");
+        Check((await service.SearchAsync("ordinary", default)).Single().Translation == "first\nsecond", "Single text ordinary multiline definition");
+        Check((await service.SearchAsync("empty", default)).Single().Translation == "", "Single text empty definition");
+
+        var wide = StarDict(directory, "wide", "tm", true, false,
+            ("hello", Text("həˈləʊ\0你好")), ("silent", Text("saɪlənt\0")));
+        Check((await service.ImportAsync(wide, null, default)).EntryCount == 2, "StarDict 3.0.0 64-bit offsets");
+        var hello = (await service.SearchAsync("hello", default)).Single();
+        Check(hello.Phonetic == "həˈləʊ" && hello.Translation == "你好", "StarDict typed phonetic and meaning");
+        Check((await service.SearchAsync("silent", default)).Single().Translation == "", "StarDict empty last field");
+
+        var dynamic = StarDict(directory, "dynamic", null, false, false,
+            ("html", Text("tɛɪtʃ\0h<b>粗体</b><br/>fish &amp; chips\0")),
+            ("pango", Text("g<span foreground='red'>文本</span>\0")),
+            ("binary", new byte[] { (byte)'W', 0, 0, 0, 3, 1, 2, 3 }.Concat(Text("m释义\0")).ToArray()));
+        await service.ImportAsync(dynamic, null, default);
+        var html = (await service.SearchAsync("html", default)).Single();
+        Check(html.Phonetic == "ɛɪtʃ" && html.Translation == "粗体\nfish & chips", "StarDict per-entry text types and HTML");
+        Check((await service.SearchAsync("pango", default)).Single().Translation == "文本", "StarDict Pango converted to plain text");
+        Check((await service.SearchAsync("binary", default)).Single().Translation == "释义", "StarDict binary block skipped");
+        var binaryLast = StarDict(directory, "binary-last", "mW", false, false,
+            ("word", Text("保留释义\0").Concat(new byte[] { 0, 255, 0, 1 }).ToArray()));
+        await service.ImportAsync(binaryLast, null, default);
+        Check((await service.SearchAsync("word", default)).Single().Translation == "保留释义", "StarDict final binary field consumes remainder");
+        var compressed = StarDict(directory, "compressed", "m", false, true, ("hello", Text("压缩释义")));
+        var compressedBytes = File.ReadAllBytes(Path.ChangeExtension(compressed, ".dict.dz"));
+        info = await service.ImportAsync(compressed, null, default);
+        Check((await service.SearchAsync("hello", default)).Single().Translation == "压缩释义", "StarDict compressed index and data");
+        Check(compressedBytes.SequenceEqual(File.ReadAllBytes(Path.ChangeExtension(compressed, ".dict.dz"))), "StarDict compressed original untouched");
+        Check(Directory.GetFiles(app).Length == 1, "StarDict decompression spool removed after success");
+
+        async Task Reject(string name, Action<string> damage, string? types = "m", byte[]? body = null, bool zip = false)
+        {
+            var file = StarDict(directory, name, types, false, zip, ("word", body ?? Text("原释义")));
+            damage(file);
+            await Fails(() => service.ImportAsync(file, null, default));
+            Check(await service.GetInfoAsync() == info, "StarDict failure preserves old dictionary: " + name);
+            Check(Directory.GetFiles(app).Length == 1, "StarDict failure cleans temp files: " + name);
+        }
+        await Reject("missing-index", file => File.Delete(Path.ChangeExtension(file, ".idx")));
+        await Reject("missing-data", file => File.Delete(Path.ChangeExtension(file, ".dict")));
+        await Reject("bad-header", file => File.WriteAllText(file, "not StarDict"));
+        await Reject("bad-version", file => File.WriteAllText(file, File.ReadAllText(file).Replace("2.4.2", "1.0.0")));
+        await Reject("bad-count", file => File.WriteAllText(file, File.ReadAllText(file).Replace("wordcount=1", "wordcount=2")));
+        await Reject("bad-index-size", file => File.WriteAllText(file, File.ReadAllText(file).Replace("idxfilesize=13", "idxfilesize=14")));
+        await Reject("bad-offset-width", file => File.AppendAllText(file, "idxoffsetbits=64\n"));
+        await Reject("truncated-index", file => File.WriteAllBytes(Path.ChangeExtension(file, ".idx"), [119, 111, 114, 100, 0, 0]));
+        await Reject("out-of-range", file =>
+        {
+            var indexPath = Path.ChangeExtension(file, ".idx");
+            var bytes = File.ReadAllBytes(indexPath);
+            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(5), uint.MaxValue);
+            File.WriteAllBytes(indexPath, bytes);
+        });
+        await Reject("bad-word-utf8", file =>
+        {
+            var indexPath = Path.ChangeExtension(file, ".idx");
+            var bytes = File.ReadAllBytes(indexPath); bytes[0] = 255; File.WriteAllBytes(indexPath, bytes);
+        });
+        await Reject("bad-data-utf8", _ => { }, body: [255]);
+        await Reject("unsupported-type", _ => { }, types: "x");
+        await Reject("missing-null", _ => { }, types: "tm", body: Text("no terminator"));
+        await Reject("truncated-binary", _ => { }, types: null, body: [(byte)'W', 0, 0]);
+        await Reject("compressed-bad-type", _ => { }, types: null, body: Text("xunknown\0"), zip: true);
+
+        var many = StarDict(directory, "many", "m", false, true,
+            Enumerable.Range(0, 4002).Select(i => ("word" + i.ToString("D5"), Text("测试释义"))).ToArray());
+        using var cancellation = new CancellationTokenSource();
+        await Canceled(() => service.ImportAsync(many, new InlineProgress(_ => cancellation.Cancel()), cancellation.Token));
+        Check(await service.GetInfoAsync() == info, "Canceled StarDict import preserves dictionary");
+        Check(Directory.GetFiles(app).Length == 1, "Canceled StarDict import cleans database and spool");
+        Check((await service.SearchAsync("hello", default)).Single().Translation == "压缩释义", "Preserved StarDict remains searchable");
+    }
+    private static void CreateDatabase(string path, string sql)
+    {
+        Check(sqlite3_open_v2(path, out var db, 6, 0) == 0, "Create SQLite fixture");
+        try { Check(sqlite3_exec(db, sql, 0, 0, out var error) == 0, "Populate SQLite fixture"); sqlite3_free(error); }
+        finally { sqlite3_close_v2(db); }
+    }
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sqlite3_open_v2([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out nint db, int flags, nint vfs);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sqlite3_exec(nint db, [MarshalAs(UnmanagedType.LPUTF8Str)] string sql, nint callback, nint arg, out nint error);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_close_v2(nint db);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] private static extern void sqlite3_free(nint error);
+}

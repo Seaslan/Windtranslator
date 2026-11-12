@@ -19,6 +19,7 @@
 - 语音输出：Windows 文本转语音
 - 选中翻译：在源文本或译文中选中文字后，右键选择“翻译选中文本”，或按 `Ctrl+T`；选中译文时会反向翻译并只替换选中部分
 - 收藏：点击主页的星形按钮收藏当前源文本和译文，再次点击取消收藏
+- 离线词典：在“设置 > 词典”导入 ECDICT CSV、SQLite 或 StarDict（选择 `.ifo`，同目录保留 `.idx` 和 `.dict`，也支持压缩伴随文件）后，通过侧边栏查词，查看词库提供的音标、释义和词形变化；软件不附带词库
 - 迷你窗口：窗口变窄时自动切换，高度足够时上下显示源文本和译文
 - 设置自动保存到 `%LOCALAPPDATA%\Windtranslator\settings.json`
 
@@ -109,6 +110,7 @@ Windtanslator (风译 in Chinese) is a WinUI 3 desktop translation tool for Wind
 - Windows text-to-speech for voice output
 - Selection translation: select text in the source or translation box, then right-click and choose “Translate selection”, or press `Ctrl+T`. A selection in the translation is translated back and only that part is replaced
 - Favorites: click the star button on the home page to save the current source and translation; click it again to remove it
+- Offline dictionary: import an ECDICT CSV, SQLite, or StarDict dictionary under Settings > Dictionary (select `.ifo` and keep the matching `.idx` and `.dict` alongside it; compressed companion files are also supported), then look up words from the sidebar with the phonetics, definitions, and word forms provided by the dictionary; no dictionary is bundled
 - Mini window: switches on automatically when the window gets narrow, and shows source and translation stacked when it is tall enough
 - Settings are saved automatically to `%LOCALAPPDATA%\Windtranslator\settings.json`
 

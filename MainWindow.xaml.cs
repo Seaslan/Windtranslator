@@ -147,6 +147,7 @@ public sealed partial class MainWindow : Window
         {
             _isWindowClosed = true;
             CancelRealtimeTranslation();
+            CancelDictionaryOperations();
             AppWindow.Changed -= AppWindow_Changed;
             NetworkInformation.NetworkStatusChanged -= NetworkInformation_NetworkStatusChanged;
             Clipboard.ContentChanged -= Clipboard_ContentChanged;
@@ -1043,6 +1044,7 @@ public sealed partial class MainWindow : Window
             "Home" => Localization.AppName,
             "Image" => Localization.Text("图片翻译"),
             "File" => Localization.Text("文件翻译"),
+            "Dictionary" => Localization.Text("词典"),
             "History" => Localization.Text("翻译历史"),
             "Favorites" => Localization.Text("收藏列表"),
             "Settings" => Localization.Text("设置"),
@@ -1059,7 +1061,16 @@ public sealed partial class MainWindow : Window
         SettingsPageHost.Visibility = tag == "Settings" ? Visibility.Visible : Visibility.Collapsed;
         ImagePageHost.Visibility = tag == "Image" ? Visibility.Visible : Visibility.Collapsed;
         FilePageHost.Visibility = tag == "File" ? Visibility.Visible : Visibility.Collapsed;
+        DictionaryPageHost.Visibility = tag == "Dictionary" ? Visibility.Visible : Visibility.Collapsed;
         AboutPageHost.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
+
+        if (tag == "Dictionary")
+        {
+            EnsureDictionaryPage();
+            _ = SearchDictionaryAsync(immediate: true);
+        }
+        if (tag is "Dictionary" or "Settings") _ = LoadDictionaryInfoAsync();
+        if (tag != "Dictionary") CancelDictionarySearch();
 
         // The online catalog is only needed when the user opens model settings.
         if (tag == "Settings" && HasInternetAccess() && _onlineOfflineModels.Count == 0 && !_isLoadingOfflineModels)
@@ -1073,6 +1084,7 @@ public sealed partial class MainWindow : Window
             "Home" => HomeNavigationItem,
             "Image" => ImageNavigationItem,
             "File" => FileNavigationItem,
+            "Dictionary" => DictionaryNavigationItem,
             "Settings" => SettingsNavigationItem,
             "About" => AboutNavigationItem,
             _ => null,
@@ -1197,7 +1209,7 @@ public sealed partial class MainWindow : Window
 
             var logicalWidth = AppWindow.ClientSize.Width / GetWindowScale();
             var logicalHeight = AppWindow.ClientSize.Height / GetWindowScale();
-            if (!_isMiniMode && logicalWidth <= MiniModeEnterWidth)
+            if (!_isMiniMode && logicalWidth <= MiniModeEnterWidth && _currentPageTag != "Dictionary")
             {
                 SetMiniMode(true, resizeWindow: false);
                 return;
