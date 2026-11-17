@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Windtranslator.Services;
+
+internal static class FileImportProbe
+{
+    private static int _checks;
+    internal static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+        _checks++;
+    }
+    private static async Task Reject(Func<Task> action, string name)
+    {
+        try { await action(); }
+        catch (InvalidDataException) { _checks++; return; }
+        throw new Exception("Accepted invalid file: " + name);
+    }
+    internal static byte[] Bytes(string value) => Encoding.UTF8.GetBytes(value);
+    private static Task<string> Read(byte[] bytes, string extension, CancellationToken token = default) => FileTextImportService.ReadAsync(new MemoryStream(bytes), extension, token);
+    private static byte[] Package(string name, string xml)
+    {
+        using var output = new MemoryStream();
+        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(name).Open(), new UTF8Encoding(false));
+            writer.Write(xml);
+        }
+        return output.ToArray();
+    }
+    private const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private static string Word(string body, string ns = W) => $"<w:document xmlns:w='{ns}'><w:body>{body}</w:body></w:document>";
+    private static string Odt(string body) => "<office:document-content xmlns:office='urn:oasis:names:tc:opendocument:xmlns:office:1.0' xmlns:text='urn:oasis:names:tc:opendocument:xmlns:text:1.0'><office:body><office:text>" + body + "</office:text></office:body></office:document-content>";
+
+    public static void Main()
+    {
+        var previous = SynchronizationContext.Current;
+        using var context = new UiContext();
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            var task = RunAsync();
+            while (!task.IsCompleted) context.Pump();
+            task.GetAwaiter().GetResult();
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        Console.WriteLine($"Passed {_checks} file extraction and import/drop controller checks. WinUI/StorageFile are mocked; parsers and controller methods are actual source.");
+    }
+    private static async Task RunAsync()
+    {
+        foreach (var extension in FileTextImportService.SupportedExtensions.Except(new[] { ".docx", ".odt", ".html", ".htm", ".srt", ".vtt" }))
+            Check(await Read(Bytes("Hello 中文\r\nworld"), extension.ToUpperInvariant()) == "Hello 中文\r\nworld", "Text format " + extension);
+        foreach (var encoding in new Encoding[] { new UTF8Encoding(true), new UnicodeEncoding(false, true), new UnicodeEncoding(true, true), new UTF32Encoding(false, true), new UTF32Encoding(true, true) })
+            Check(await Read(encoding.GetPreamble().Concat(encoding.GetBytes("中文\nHello")).ToArray(), ".txt") == "中文\nHello", "BOM " + encoding.EncodingName);
+        Check(await Read(CodePagesEncodingProvider.Instance.GetEncoding(936)!.GetBytes("中文内容"), ".txt") == "中文内容", "GBK fallback");
+        Check(await Read([], ".txt") == "", "Empty text");
+        var html = "<html><head><style>hide</style><script>alert('x')</script></head><body><!-- ignore --><p>Hello &amp; 中文</p><div>Next<br/>line</div></body></html>";
+        foreach (var extension in new[] { ".html", ".htm" })
+            Check(await Read(Bytes(html), extension) == "Hello & 中文\nNext\nline", "Visible HTML " + extension);
+        Check(await Read(Bytes("1\r\n00:00:01,000 --> 00:00:03,000\r\n<b>Hello</b>\r\n中文\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,000\r\nWorld"), ".srt") == "Hello" + Environment.NewLine + "中文" + Environment.NewLine + Environment.NewLine + "World", "SRT captions only");
+        var vtt = "WEBVTT\n\nNOTE ignore\nnote --> ignored\nnot a caption\n\nSTYLE\n::cue { color:red; }\n\nid\n00:01.000 --> 00:03.000 align:start\n<v Alice>Hello &amp; world</v>\n\n";
+        Check(await Read(Bytes(vtt), ".vtt") == "Hello & world", "VTT captions without notes, styles, IDs or timing");
+        var word = Package("word/document.xml", Word("<w:p><w:r><w:t xml:space='preserve'>Hello </w:t></w:r><w:hyperlink><w:r><w:t>中文 &amp; text</w:t><w:tab/><w:t>X</w:t><w:br/><w:t>Y</w:t></w:r></w:hyperlink></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p>"));
+        Check(await Read(word, ".docx") == "Hello 中文 & text\tX\nY\nNext", "DOCX runs, hyperlinks, spaces, tab, break, paragraphs");
+        Check(await Read(Package("word/document.xml", Word("<w:p><w:r><w:t>strict</w:t></w:r></w:p>", "http://purl.oclc.org/ooxml/wordprocessingml/main")), ".docx") == "strict", "Strict DOCX namespace");
+        Check(await Read(Package("word/document.xml", Word("<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")), ".docx") == "A\n\tB", "DOCX table cell text");
+        var odt = Package("content.xml", Odt("<text:h>Heading</text:h><text:p>Hello<text:s text:c='3'/><text:span>中文</text:span><text:tab/>X<text:line-break/>Y</text:p>"));
+        Check(await Read(odt, ".odt") == "Heading\nHello   中文\tX\nY", "ODT headings, spans, repeated spaces, tabs and breaks");
+        await Reject(() => Read(Bytes("fake"), ".pdf"), "unsupported PDF");
+        await Reject(() => Read(Bytes("bad\0binary"), ".txt"), "binary text");
+        await Reject(() => Read([0xff, 0xfe, 0x41], ".txt"), "invalid UTF16");
+        await Reject(() => Read(new byte[FileTextImportService.MaximumFileBytes + 1], ".txt"), "oversized file");
+        await Reject(() => Read(Bytes("not zip"), ".docx"), "corrupt ZIP");
+        await Reject(() => Read(Package("other.xml", "<x/>"), ".docx"), "missing document");
+        await Reject(() => Read(Package("word/document.xml", "<x/>"), ".docx"), "wrong document root");
+        await Reject(() => Read(Package("word/document.xml", Word("<broken>")), ".docx"), "malformed XML");
+        await Reject(() => Read(Package("word/document.xml", "<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///C:/Windows/win.ini'>]>" + Word("<w:p><w:r><w:t>&e;</w:t></w:r></w:p>")), ".docx"), "external entity prohibited");
+        await Reject(() => Read(Package("content.xml", Odt("<text:p><text:s text:c='2147483647'/></text:p>")), ".odt"), "repeated space expansion bound");
+        await Reject(() => Read(Package("word/document.xml", Word("<w:p><w:r><w:t>" + new string('x', 6 * 1024 * 1024) + "</w:t></w:r></w:p>")), ".docx"), "extracted text expansion bound");
+        await Reject(() => Read(Package("word/document.xml", new string('x', 21 * 1024 * 1024)), ".docx"), "XML expansion bound");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        try { await Read(word, ".docx", cancellation.Token); throw new Exception("Cancellation ignored"); }
+        catch (OperationCanceledException) { Check(true, "Cancellation"); }
+        await Windtranslator.MainWindow.CheckImportAsync(word);
+    }
+    private sealed class UiContext : SynchronizationContext, IDisposable
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+        public override void Post(SendOrPostCallback callback, object? state) => _queue.Add((callback, state));
+        public void Pump() { if (_queue.TryTake(out var item, 20)) item.Callback(item.State); }
+        public void Dispose() => _queue.Dispose();
+    }
+}
+
+namespace Windtranslator.Services { public static class Localization { public static string Text(string value) => value; public static string Get(string key) => key; } }
+namespace Windows.ApplicationModel.DataTransfer
+{
+    public enum DataPackageOperation { None, Copy }
+    public static class StandardDataFormats { public const string StorageItems = "files"; }
+}
+namespace Windows.Storage
+{
+    public sealed class StorageFile(string name, byte[] bytes)
+    {
+        public string Name => name;
+        public string Path => "C:/fixtures/" + name;
+        public string FileType => System.IO.Path.GetExtension(name);
+        public TaskCompletionSource? ReadGate;
+        public Task<BasicProperties> GetBasicPropertiesAsync() => Task.FromResult(new BasicProperties((ulong)bytes.Length));
+        public async Task<Stream> OpenStreamForReadAsync() { if (ReadGate is not null) await ReadGate.Task; return new MemoryStream(bytes); }
+    }
+    public sealed record BasicProperties(ulong Size);
+}
+namespace Microsoft.UI.Xaml.Controls { public enum InfoBarSeverity { Error, Warning, Success } }
+namespace Microsoft.UI.Xaml
+{
+    public sealed class DragEventArgs
+    {
+        public bool Handled;
+        public Windows.ApplicationModel.DataTransfer.DataPackageOperation AcceptedOperation;
+        public readonly FakeData DataView = new();
+        public readonly FakeDragUi DragUIOverride = new();
+        public readonly FakeDeferral Deferral = new();
+        public FakeDeferral GetDeferral() => Deferral;
+    }
+    public sealed class FakeData
+    {
+        public bool HasFiles = true;
+        public IReadOnlyList<object> Items = Array.Empty<object>();
+        public bool Contains(string _) => HasFiles;
+        public Task<IReadOnlyList<object>> GetStorageItemsAsync() => Task.FromResult(Items);
+    }
+    public sealed class FakeDragUi { public string Caption = ""; }
+    public sealed class FakeDeferral { public bool Completed; public void Complete() => Completed = true; }
+}
+namespace Windtranslator
+{
+    public sealed partial class MainWindow
+    {
+        private readonly FileTranslationPageStore _fileTranslationStore = new();
+        private FileTranslationPageState FileTranslationState => _fileTranslationStore.State;
+        private Windows.Storage.StorageFile? _selectedTextFile;
+        private string _selectedFileText = "";
+        private CancellationTokenSource? _fileImportCts;
+        private bool _isWindowClosed;
+        private string Status = "";
+        private void ShowInfo(string text, Microsoft.UI.Xaml.Controls.InfoBarSeverity _) => Status = text;
+        private static string FormatFileSize(ulong size) => size.ToString();
+        private void UpdateFileModeAvailability() => _fileTranslationStore.Update(s => s with { HasFile = _selectedTextFile is not null });
+        public static async Task CheckImportAsync(byte[] word)
+        {
+            foreach (var sample in new[] { "", "hello\r\n中文\rline\n", new string('x', 8000), new string('x', 1799) + "😀" + new string('y', 2200), new string('x', 1799) + "\r\n" + new string('y', 2200) })
+            {
+                var chunks = SplitTextIntoChunks(sample);
+                FileImportProbe.Check(string.Concat(chunks) == sample && chunks.All(c => c.Length > 0 && c.Length <= 1800), "Bounded lossless chunks");
+                FileImportProbe.Check(chunks.All(c => !char.IsLowSurrogate(c[0]) && !char.IsHighSurrogate(c[^1])), "Chunk boundary preserves surrogate pair");
+                FileImportProbe.Check(!chunks.Zip(chunks.Skip(1)).Any(pair => pair.First.EndsWith('\r') && pair.Second.StartsWith('\n')), "Chunk boundary preserves CRLF");
+            }
+            var window = new MainWindow();
+            var thread = Environment.CurrentManagedThreadId;
+            window._fileTranslationStore.Subscribe(() => FileImportProbe.Check(thread == Environment.CurrentManagedThreadId, "Store update on UI thread"));
+            window._fileTranslationStore.Update(s => s with { Modes = new[] { new FileTranslationModeOption("API", true, true) } });
+            var file = new Windows.Storage.StorageFile("source.docx", word);
+            FileImportProbe.Check(await window.ImportTextFileAsync(file), "Import DOCX");
+            FileImportProbe.Check(window.FileTranslationState.HasFile && window.FileTranslationState.CanTranslate && !window.FileTranslationState.IsBusy, "Import enables translate");
+            FileImportProbe.Check(window._selectedFileText.Contains("Hello 中文") && window.FileTranslationState.SourcePreview == window._selectedFileText, "Preview uses extracted text");
+            window._fileTranslationStore.Update(s => s with { Output = "previous output" });
+            FileImportProbe.Check(!await window.ImportTextFileAsync(new("bad.docx", FileImportProbe.Bytes("not zip"))), "Invalid import rejected");
+            FileImportProbe.Check(ReferenceEquals(file, window._selectedTextFile) && window.FileTranslationState.Output == "previous output", "Failure preserves file and output");
+            FileImportProbe.Check(!await window.ImportTextFileAsync(new("empty.txt", [])), "Empty file rejected");
+            FileImportProbe.Check(!await window.ImportTextFileAsync(new("unsupported.exe", [1])), "Unsupported file rejected");
+            var largeText = new string('x', 5999) + "😀" + new string('y', 50);
+            var blocked = new Windows.Storage.StorageFile("large.md", FileImportProbe.Bytes(largeText)) { ReadGate = new TaskCompletionSource() };
+            var importing = window.ImportTextFileAsync(blocked);
+            FileImportProbe.Check(window.FileTranslationState.IsBusy && !window.FileTranslationState.CanTranslate && !window.FileTranslationState.CanClear, "Import disables conflicting actions");
+            FileImportProbe.Check(!await window.ImportTextFileAsync(file), "Repeated import blocked");
+            blocked.ReadGate.SetResult();
+            FileImportProbe.Check(await importing, "Delayed import succeeds");
+            FileImportProbe.Check(window.FileTranslationState.IsPreviewTruncated && window.FileTranslationState.SourcePreview.Length == 5999 && window._selectedFileText == largeText, "Preview preserves surrogate pair, full translation text retained");
+            var drop = new Microsoft.UI.Xaml.DragEventArgs();
+            drop.DataView.Items = new object[] { new Windows.Storage.StorageFile("drop.txt", FileImportProbe.Bytes("drop source")) };
+            window.FileTranslation_DragOver(drop);
+            FileImportProbe.Check(drop.AcceptedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy, "Storage drop accepted");
+            window.FileTranslation_Drop(drop);
+            while (!drop.Deferral.Completed) await Task.Delay(5);
+            FileImportProbe.Check(window._selectedFileText == "drop source" && drop.AcceptedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy, "Drop uses actual import pipeline");
+            var multiple = new Microsoft.UI.Xaml.DragEventArgs();
+            multiple.DataView.Items = new object[] { file, file };
+            window.FileTranslation_Drop(multiple);
+            FileImportProbe.Check(multiple.Deferral.Completed && window._selectedFileText == "drop source", "Multiple dropped files rejected without replacing selection");
+            var folder = new Microsoft.UI.Xaml.DragEventArgs(); folder.DataView.Items = new object[] { new object() };
+            window.FileTranslation_Drop(folder);
+            FileImportProbe.Check(folder.Deferral.Completed && window._selectedFileText == "drop source", "Folders rejected");
+            window._fileTranslationStore.Update(s => s with { IsTranslating = true });
+            window.FileTranslation_DragOver(drop);
+            FileImportProbe.Check(drop.AcceptedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.None, "Drag rejected during translation");
+            window._fileTranslationStore.Update(s => s with { IsTranslating = false, IsClearConfirmationOpen = true });
+            window.ConfirmClearTextFile(true);
+            FileImportProbe.Check(!window.FileTranslationState.HasFile && window._selectedFileText == "" && window.FileTranslationState.SourcePreview == "", "Clear releases source and preview");
+            var closing = new Windows.Storage.StorageFile("closing.txt", FileImportProbe.Bytes("late")) { ReadGate = new TaskCompletionSource() };
+            importing = window.ImportTextFileAsync(closing);
+            window._isWindowClosed = true;
+            window._fileImportCts?.Cancel();
+            var state = window.FileTranslationState;
+            closing.ReadGate.SetResult();
+            FileImportProbe.Check(!await importing && ReferenceEquals(state, window.FileTranslationState), "Closing cancels import without further store updates");
+        }
+    }
+}

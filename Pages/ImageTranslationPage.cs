@@ -65,24 +65,15 @@ public sealed class ImageTranslationPageView(ImageTranslationPageStore store) : 
                 .Foreground(Theme.SecondaryText).ToolTip(file.Name).WithKey(file.Path)).ToArray(), state.Files);
         var input = Surface(
             Grid([GridSize.Star()], [GridSize.Star(), GridSize.Auto],
-                VStack(24,
+                ScrollViewer(VStack(16,
                     ComboBox(models, state.ModelIndex, store.ModelChanged)
                         .Header(Localization.Get("Sc98e118e0a43f078"))
-                        .AutomationName(Localization.Get("Sc98e118e0a43f078")),
-                    Grid([GridSize.Star(), GridSize.Star()], [GridSize.Auto],
-                        ComboBox(sources, state.SourceIndex, store.SourceChanged)
-                            .Header(Localization.Get("S4968bbcf1aff9e7a"))
-                            .AutomationName(Localization.Get("S4968bbcf1aff9e7a")),
-                        ComboBox(targets, state.TargetIndex, store.TargetChanged)
-                            .Header(Localization.Get("S966a23e84aedeea5"))
-                            .AutomationName(Localization.Get("S966a23e84aedeea5")).Grid(column: 1))
-                        .Set(grid => grid.ColumnSpacing = 8),
+                        .AutomationName(Localization.Get("Sc98e118e0a43f078")).IsEnabled(!state.IsTranslating),
                     Border(Grid([GridSize.Star()], [GridSize.Star()],
                         state.Preview is null
                             ? TextBlock(Localization.Get("S2b9075cc8b636dae"))
                                 .Foreground(Theme.SecondaryText).HAlign(HorizontalAlignment.Center).VAlign(VerticalAlignment.Center)
-                            // preview.16 Image only accepts string sources; the window owns the decoded bitmap.
-                            : Image(string.Empty).Set(image => { image.Source = state.Preview; image.Stretch = Stretch.Uniform; })
+                            : new BitmapPreviewElement(state.Preview)
                                 .AutomationName(state.Summary).Margin(8)))
                         .Background(Theme.Ref("WindLayerBackgroundBrush"))
                         .WithBorder(Theme.Ref("WindCardStrokeBrush"), 1).CornerRadius(4).Height(184),
@@ -94,7 +85,14 @@ public sealed class ImageTranslationPageView(ImageTranslationPageStore store) : 
                                 .IsEnabled(!state.IsTranslating).Grid(column: 1))
                             .Set(grid => grid.ColumnSpacing = 8),
                         ListView(files).Set(list => { list.SelectionMode = ListViewSelectionMode.None; list.IsHitTestVisible = false; })
-                            .MaxHeight(112))),
+                            .MaxHeight(112))))
+                    .HorizontalContentAlignment(HorizontalAlignment.Stretch)
+                    .HorizontalScrollMode(ScrollMode.Disabled).ZoomMode(ZoomMode.Disabled)
+                    .Set(scroll =>
+                    {
+                        scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                        scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                    }),
                 HStack(8,
                     Button(HStack(8, Icon("Delete"), TextBlock(Localization.Get("Sbce2377283c2455a"))), store.Clear)
                         .AutomationName(Localization.Get("Sbce2377283c2455a")).IsEnabled(state.CanClear),
@@ -102,7 +100,7 @@ public sealed class ImageTranslationPageView(ImageTranslationPageStore store) : 
                         .AccentButton().AutomationName(Localization.Get("Sb7986efeed2532ee"))
                         .IsEnabled(state.CanClear))
                     .HAlign(HorizontalAlignment.Right).Grid(row: 1))
-                .Set(grid => grid.RowSpacing = 24));
+                .Set(grid => grid.RowSpacing = 16));
         var output = Surface(
             Grid([GridSize.Star()], [GridSize.Auto, GridSize.Star(), GridSize.Auto],
                 Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
@@ -128,8 +126,11 @@ public sealed class ImageTranslationPageView(ImageTranslationPageStore store) : 
             DefaultButton = ContentDialogButton.Close,
             OnClosed = result => store.ConfirmClear(result == ContentDialogResult.Primary),
         };
-        return Grid([GridSize.Star(), GridSize.Star()], [GridSize.Star()], input, output, confirmation)
-            .Set(grid => grid.ColumnSpacing = 16).Margin(16, 24, 16, 16);
+        return Grid([GridSize.Star(), GridSize.Star()], [GridSize.Auto, GridSize.Star()],
+                TranslationLanguageBar.Create(sources, state.SourceIndex, store.SourceChanged,
+                    targets, state.TargetIndex, store.TargetChanged, !state.IsTranslating).Grid(columnSpan: 2),
+                input.Grid(row: 1), output.Grid(column: 1, row: 1), confirmation)
+            .Set(grid => { grid.ColumnSpacing = 16; grid.RowSpacing = 16; }).Margin(16, 24, 16, 16);
     }
     private static Element Surface(Element content) => Border(content).Padding(16)
         .Background(Theme.Ref("WindCardBackgroundBrush")).WithBorder(Theme.Ref("WindCardStrokeBrush"), 1).CornerRadius(8);

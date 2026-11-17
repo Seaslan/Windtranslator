@@ -70,12 +70,12 @@ internal static class ProviderSettingsUi
                         Microsoft.UI.Xaml.Controls.ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
                     }),
                 SettingsUi.Description("Sfc845a324d6f21f8"),
-                ToggleSwitch(state.Streaming, value => store.Edit(s => s with { Streaming = value }), header: Localization.Get("Sc65e6c6ea8ca51a2")),
-                SettingsUi.Description("Sfdacdfb1a22025b3"),
+                SettingsUi.ToggleRow("Sc65e6c6ea8ca51a2", state.Streaming,
+                    value => store.Edit(s => s with { Streaming = value }), "Sfdacdfb1a22025b3"),
                 TextBlock(Localization.Get("S874a8e31c7002510")),
                 ComboBox(new[] { Localization.Text("标准"), Localization.Text("正式"), Localization.Text("自然"), Localization.Text("简洁") },
                     state.PromptStyle, index => { if (index >= 0 && index <= 3) store.Edit(s => s with { PromptStyle = index }); })
-                    .AutomationName(Localization.Get("S874a8e31c7002510")).MinWidth(180),
+                    .AutomationName(Localization.Get("S874a8e31c7002510")).MinWidth(0).HAlign(HorizontalAlignment.Stretch),
                 Caption(promptDescription).TextWrapping().Foreground(Theme.SecondaryText),
                 CheckBox(state.LanguageDetails, value => store.Edit(s => s with { LanguageDetails = value }), Localization.Get("S635407edd2f3b389")),
                 TextBlock(Localization.Get("Sfcc26843914a0a07")),

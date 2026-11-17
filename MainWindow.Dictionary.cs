@@ -28,6 +28,7 @@ public sealed partial class MainWindow
         {
             QueryChanged = DictionaryQueryChanged,
             Search = () => _ = SearchDictionaryAsync(immediate: true),
+            Speak = word => _ = SpeakDictionaryWordAsync(word),
             OpenSettings = () =>
             {
                 _settingsStore!.Expand("dictionary", true);
@@ -38,6 +39,32 @@ public sealed partial class MainWindow
         var host = CreateReactorHost();
         DictionaryPageHost.Content = host;
         host.Mount(new DictionaryPageView(_dictionaryStore));
+    }
+
+    private async Task SpeakDictionaryWordAsync(string word)
+    {
+        if (_isWindowClosed || _dictionaryStore is null || _dictionaryStore.State.IsSynthesizing
+            || HomeState.IsSynthesizing || string.IsNullOrWhiteSpace(word)) return;
+        _dictionaryStore.Update(s => s with { IsSynthesizing = true });
+        _homeStore!.Update(s => s with { IsSynthesizing = true });
+        try
+        {
+            ShowInfo(Localization.Text("正在合成语音..."), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational);
+            await _speechOutput.SpeakAsync(word.Trim(), "en-US");
+            if (_isWindowClosed) { _speechOutput.Stop(); return; }
+            SetSpeakingState(true);
+            ShowInfo(Localization.Text("正在朗读单词。"), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational);
+        }
+        catch (Exception ex)
+        {
+            if (_isWindowClosed) return;
+            SetSpeakingState(false);
+            ShowInfo(Localization.Text("无法播放语音：") + ex.Message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+        }
+        finally
+        {
+            if (!_isWindowClosed) _dictionaryStore.Update(s => s with { IsSynthesizing = false });
+        }
     }
 
     private async Task LoadDictionaryInfoAsync()

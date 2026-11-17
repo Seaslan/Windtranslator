@@ -1560,4 +1560,68 @@
     <value>Import failed. Check the dictionary format and available disk space. For StarDict, select the .ifo file and keep the matching .idx (or .idx.gz) and .dict (or .dict.dz) files in the same folder. Your existing dictionary was kept.</value>
     <comment>导入失败。请确认词典格式有效且磁盘空间充足。导入 StarDict 时请选择 .ifo，并将同名 .idx（或 .idx.gz）及 .dict（或 .dict.dz）文件保留在同一目录。原有词典已保留。</comment>
   </data>
+  <data name="Sb2f7587fba0fa01e" xml:space="preserve">
+    <value>Read word aloud</value>
+    <comment>朗读单词</comment>
+  </data>
+  <data name="Sbe6d8800661cf947" xml:space="preserve">
+    <value>Reading the word aloud.</value>
+    <comment>正在朗读单词。</comment>
+  </data>
+  <data name="S0a76b8cb2628fa9e" xml:space="preserve">
+    <value>Drag a file onto this page to import its text, or click Choose file. Maximum size: 5 MB.</value>
+    <comment>将文件拖到此页面以导入文本，或点击“选择文件”。最大 5 MB。</comment>
+  </data>
+  <data name="S0d4512d354c8129f" xml:space="preserve">
+    <value>Drop one supported file at a time. Folders are not supported.</value>
+    <comment>请每次拖入一个支持的文件，不支持文件夹。</comment>
+  </data>
+  <data name="S121f074a04f00aed" xml:space="preserve">
+    <value>Drop to import the file's text</value>
+    <comment>拖放以导入文件文本</comment>
+  </data>
+  <data name="S16ba7f1b1cde8431" xml:space="preserve">
+    <value>Supports TXT, Markdown, CSV/TSV, JSON/XML, HTML, logs and configuration files, SRT/VTT subtitles, DOCX, and ODT.</value>
+    <comment>支持 TXT、Markdown、CSV/TSV、JSON/XML、HTML、日志与配置、SRT/VTT 字幕、DOCX 和 ODT。</comment>
+  </data>
+  <data name="S1716da65b4edca97" xml:space="preserve">
+    <value>The selected file contains no text to translate.</value>
+    <comment>所选文件中没有可翻译的文本。</comment>
+  </data>
+  <data name="S17c2471423db2c1f" xml:space="preserve">
+    <value>Source text preview</value>
+    <comment>源文本预览</comment>
+  </data>
+  <data name="S282038a20656efe6" xml:space="preserve">
+    <value>The expanded document text is too large to import. Split the file and try again.</value>
+    <comment>文档展开后的文本过大，无法导入。请拆分文件后重试。</comment>
+  </data>
+  <data name="S5d432d15d9d01eb5" xml:space="preserve">
+    <value>Preview the extracted text here after importing</value>
+    <comment>导入后在此预览提取的文本</comment>
+  </data>
+  <data name="S5ec060ae13060e03" xml:space="preserve">
+    <value>Importing file…</value>
+    <comment>正在导入文件…</comment>
+  </data>
+  <data name="S651ca5527c1e8476" xml:space="preserve">
+    <value>The document is invalid or damaged. Its text could not be extracted.</value>
+    <comment>文档格式无效或已损坏，无法提取文本。</comment>
+  </data>
+  <data name="S822fb37dba29381a" xml:space="preserve">
+    <value>Choose file</value>
+    <comment>选择文件</comment>
+  </data>
+  <data name="S9027e0d7f8cc6070" xml:space="preserve">
+    <value>This file format is not supported. Choose a supported text or document file.</value>
+    <comment>不支持此文件格式，请选择支持的文本或文档文件。</comment>
+  </data>
+  <data name="Se579e3d12f3ce178" xml:space="preserve">
+    <value>Source text preview (first 6,000 characters; translation uses the full text)</value>
+    <comment>源文本预览（仅显示前 6,000 字，翻译使用完整文本）</comment>
+  </data>
+  <data name="Sf20686ec6cf96c0c" xml:space="preserve">
+    <value>Could not import the file: </value>
+    <comment>导入文件失败：</comment>
+  </data>
 </root>

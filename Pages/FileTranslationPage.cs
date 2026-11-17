@@ -16,6 +16,9 @@ public sealed record FileTranslationPageState
 {
     public string FilePath { get; init; } = Localization.Get("Sa96f374e86bc73e4");
     public string FileSize { get; init; } = string.Empty;
+    public string SourcePreview { get; init; } = string.Empty;
+    public bool IsPreviewTruncated { get; init; }
+    public bool IsImporting { get; init; }
     public bool HasFile { get; init; }
     public IReadOnlyList<string> SourceLanguageNames { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> TargetLanguageNames { get; init; } = Array.Empty<string>();
@@ -29,10 +32,11 @@ public sealed record FileTranslationPageState
     public string Output { get; init; } = string.Empty;
     public bool IsClearConfirmationOpen { get; init; }
 
-    public bool CanTranslate => !IsTranslating && HasFile && ModeIndex >= 0
+    public bool IsBusy => IsTranslating || IsImporting;
+    public bool CanTranslate => !IsBusy && HasFile && ModeIndex >= 0
         && ModeIndex < Modes.Count && Modes[ModeIndex].IsEnabled;
-    public bool CanClear => !IsTranslating && HasFile;
-    public bool CanCopy => !IsTranslating && Output.Length > 0;
+    public bool CanClear => !IsBusy && HasFile;
+    public bool CanCopy => !IsBusy && Output.Length > 0;
     public bool CanExport => CanCopy && HasFile;
 }
 
@@ -41,6 +45,8 @@ public sealed class FileTranslationPageStore
     private event Action? Changed;
     public FileTranslationPageState State { get; private set; } = new();
     public Action PickFile { get; init; } = () => { };
+    public Action<DragEventArgs> DragOver { get; init; } = _ => { };
+    public Action<DragEventArgs> Drop { get; init; } = _ => { };
     public Action Translate { get; init; } = () => { };
     public Action Clear { get; init; } = () => { };
     public Action<bool> ConfirmClear { get; init; } = _ => { };
@@ -79,42 +85,45 @@ public sealed class FileTranslationPageView : Component
         var modeStyle = UseMemo(() => new FileModeStyleSelector(state.Modes), state.Modes);
 
         var input = CardSurface(
-            Grid(
-                [GridSize.Star()], [GridSize.Star(), GridSize.Auto],
+            ScrollViewer(Grid(
+                [GridSize.Star()], [GridSize.Auto, GridSize.Star(), GridSize.Auto],
                 [
-                    VStack(16,
-                        Button(HStack(8, Icon("OpenFile"), TextBlock(Localization.Get("S98b3c10d1fa31ee7"))), _store.PickFile)
-                            .AutomationName(Localization.Get("S98b3c10d1fa31ee7"))
-                            .IsEnabled(!state.IsTranslating)
+                    VStack(10,
+                        Button(HStack(8, Icon("OpenFile"), TextBlock(Localization.Text("选择文件"))), _store.PickFile)
+                            .AutomationName(Localization.Text("选择文件"))
+                            .IsEnabled(!state.IsBusy)
                             .HAlign(HorizontalAlignment.Left),
+                        TextBlock(Localization.Text("将文件拖到此页面以导入文本，或点击“选择文件”。最大 5 MB。"))
+                            .TextWrapping().Foreground(Theme.SecondaryText),
+                        TextBlock(Localization.Text("支持 TXT、Markdown、CSV/TSV、JSON/XML、HTML、日志与配置、SRT/VTT 字幕、DOCX 和 ODT。"))
+                            .TextWrapping().Foreground(Theme.SecondaryText),
                         TextBlock(state.FilePath).TextWrapping().Foreground(Theme.SecondaryText),
                         TextBlock(state.FileSize).Foreground(Theme.SecondaryText),
-                        Grid(
-                            [GridSize.Star(), GridSize.Star()], [GridSize.Auto],
-                            [
-                                ComboBox(sourceNames, state.SourceLanguageIndex, _store.SourceLanguageChanged)
-                                    .Header(Localization.Get("S4968bbcf1aff9e7a"))
-                                    .AutomationName(Localization.Get("S4968bbcf1aff9e7a"))
-                                    .IsEnabled(!state.IsTranslating),
-                                ComboBox(targetNames, state.TargetLanguageIndex, _store.TargetLanguageChanged)
-                                    .Header(Localization.Get("S966a23e84aedeea5"))
-                                    .AutomationName(Localization.Get("S966a23e84aedeea5"))
-                                    .IsEnabled(!state.IsTranslating)
-                                    .Grid(column: 1),
-                            ])
-                            .Set(grid => grid.ColumnSpacing = 8),
                         ComboBox(modeNames, state.ModeIndex, _store.ModeChanged)
                             .Header(Localization.Get("Sd37804040d141ab0"))
                             .Set(combo => combo.ItemContainerStyleSelector = modeStyle)
                             .AutomationName(Localization.Get("Sd37804040d141ab0"))
-                            .IsEnabled(!state.IsTranslating),
+                            .IsEnabled(!state.IsBusy),
                         TextBlock(state.ModeHint).TextWrapping().Foreground(Theme.SecondaryText)),
+                    Grid([GridSize.Star()], [GridSize.Auto, GridSize.Star()],
+                        TextBlock(state.IsPreviewTruncated ? Localization.Text("源文本预览（仅显示前 6,000 字，翻译使用完整文本）")
+                            : Localization.Text("源文本预览")).TextWrapping().Foreground(Theme.SecondaryText),
+                        TextBox(state.SourcePreview, placeholderText: Localization.Text("导入后在此预览提取的文本"))
+                            .IsReadOnly().AcceptsReturn().TextWrapping().FontFamily("Segoe UI").FontSize(16)
+                            .AutomationName(Localization.Text("源文本预览"))
+                            .Set(box =>
+                            {
+                                Microsoft.UI.Xaml.Controls.ScrollViewer.SetHorizontalScrollBarVisibility(box, ScrollBarVisibility.Disabled);
+                                Microsoft.UI.Xaml.Controls.ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
+                            })
+                            .Margin(0, 6, 0, 0).MinHeight(80).Grid(row: 1))
+                        .Grid(row: 1),
                     Grid(
                         [GridSize.Star(), GridSize.Auto, GridSize.Auto], [GridSize.Auto],
                         [
                             HStack(8,
-                                ProgressRing().IsActive(state.IsTranslating).Width(22).Height(22),
-                                TextBlock(state.ProgressText)
+                                ProgressRing().IsActive(state.IsBusy).Width(22).Height(22),
+                                TextBlock(state.IsImporting ? Localization.Text("正在导入文件…") : state.ProgressText)
                                     .Foreground(Theme.SecondaryText)
                                     .VAlign(VerticalAlignment.Center))
                                 .VAlign(VerticalAlignment.Center),
@@ -130,9 +139,16 @@ public sealed class FileTranslationPageView : Component
                                 .Grid(column: 2),
                         ])
                         .Set(grid => grid.ColumnSpacing = 8)
-                        .Grid(row: 1),
+                        .Grid(row: 2),
                 ])
-                .Set(grid => grid.RowSpacing = 24));
+                .Set(grid => grid.RowSpacing = 12))
+                .HorizontalContentAlignment(HorizontalAlignment.Stretch)
+                .HorizontalScrollMode(ScrollMode.Disabled).ZoomMode(ZoomMode.Disabled)
+                .Set(scroll =>
+                {
+                    scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                    scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                }));
 
         var output = CardSurface(
                 Grid(
@@ -177,10 +193,29 @@ public sealed class FileTranslationPageView : Component
             OnClosed = result => _store.ConfirmClear(result == ContentDialogResult.Primary),
         };
 
-        return Grid([GridSize.Star(), GridSize.Star()], [GridSize.Star()], [input, output, confirmation])
-            .Set(grid => grid.ColumnSpacing = 16)
+        return Grid([GridSize.Star(), GridSize.Star()], [GridSize.Auto, GridSize.Star()],
+                TranslationLanguageBar.Create(sourceNames, state.SourceLanguageIndex, _store.SourceLanguageChanged,
+                    targetNames, state.TargetLanguageIndex, _store.TargetLanguageChanged, !state.IsBusy).Grid(columnSpan: 2),
+                input.Grid(row: 1), output.Grid(column: 1, row: 1), confirmation)
+            .Set(grid => { grid.ColumnSpacing = 16; grid.RowSpacing = 16; grid.AllowDrop = true; })
+            .OnMountAdd(AttachDropHandlers).OnUnmountAdd(DetachDropHandlers)
             .Margin(16, 24, 16, 16);
     }
+
+    private void AttachDropHandlers(FrameworkElement element)
+    {
+        element.AddHandler(UIElement.DragOverEvent, new DragEventHandler(DragOver), true);
+        element.AddHandler(UIElement.DropEvent, new DragEventHandler(Drop), true);
+    }
+
+    private void DetachDropHandlers(FrameworkElement element)
+    {
+        element.RemoveHandler(UIElement.DragOverEvent, new DragEventHandler(DragOver));
+        element.RemoveHandler(UIElement.DropEvent, new DragEventHandler(Drop));
+    }
+
+    private void DragOver(object sender, DragEventArgs args) => _store.DragOver(args);
+    private void Drop(object sender, DragEventArgs args) => _store.Drop(args);
 
     private static Element CardSurface(Element content) => Border(content)
         .Padding(16)

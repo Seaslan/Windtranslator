@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windtranslator.Models;
@@ -21,6 +22,8 @@ public sealed partial class MainWindow
     private FileTranslationPageStore? _fileTranslationStore;
     private IReadOnlyList<LanguageOption> _fileTargetLanguages = Array.Empty<LanguageOption>();
     private StorageFile? _selectedTextFile;
+    private string _selectedFileText = string.Empty;
+    private CancellationTokenSource? _fileImportCts;
     private CancellationTokenSource? _fileTranslationCts;
     private bool _isFileTranslating;
 
@@ -31,6 +34,8 @@ public sealed partial class MainWindow
         var store = new FileTranslationPageStore
         {
             PickFile = () => _ = PickTextFileAsync(),
+            DragOver = FileTranslation_DragOver,
+            Drop = FileTranslation_Drop,
             Translate = () => _ = TranslateFileAsync(),
             Clear = () =>
             {
@@ -83,7 +88,7 @@ public sealed partial class MainWindow
 
     private void FileSourceLanguageChanged(int index)
     {
-        if (_settings is null || _suppressEvents || FileTranslationState.IsTranslating
+        if (_settings is null || _suppressEvents || FileTranslationState.IsBusy
             || index < 0 || index >= Languages.Count || index == FileTranslationState.SourceLanguageIndex) return;
         var preferredTarget = _fileTargetLanguages.ElementAtOrDefault(FileTranslationState.TargetLanguageIndex);
         _fileTranslationStore!.Update(state => state with { SourceLanguageIndex = index });
@@ -93,7 +98,7 @@ public sealed partial class MainWindow
 
     private void FileTargetLanguageChanged(int index)
     {
-        if (_settings is null || _suppressEvents || FileTranslationState.IsTranslating
+        if (_settings is null || _suppressEvents || FileTranslationState.IsBusy
             || index < 0 || index >= _fileTargetLanguages.Count || index == FileTranslationState.TargetLanguageIndex) return;
         _fileTranslationStore!.Update(state => state with { TargetLanguageIndex = index });
         UpdateFileModeAvailability();
@@ -101,7 +106,7 @@ public sealed partial class MainWindow
 
     private void FileModeChanged(int index)
     {
-        if (_settings is null || _suppressEvents || FileTranslationState.IsTranslating
+        if (_settings is null || _suppressEvents || FileTranslationState.IsBusy
             || index < 0 || index >= FileTranslationState.Modes.Count || index == FileTranslationState.ModeIndex
             || !FileTranslationState.Modes[index].IsEnabled) return;
         _fileTranslationStore!.Update(state => state with { ModeIndex = index });
@@ -132,36 +137,114 @@ public sealed partial class MainWindow
         });
     }
 
+    private void FileTranslation_DragOver(DragEventArgs args)
+    {
+        args.AcceptedOperation = !FileTranslationState.IsBusy && !_isWindowClosed
+            && args.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.None;
+        args.Handled = true;
+        if (args.AcceptedOperation == DataPackageOperation.Copy)
+            args.DragUIOverride.Caption = Localization.Text("拖放以导入文件文本");
+    }
+
+    private async void FileTranslation_Drop(DragEventArgs args)
+    {
+        args.Handled = true;
+        args.AcceptedOperation = DataPackageOperation.None;
+        if (FileTranslationState.IsBusy || _isWindowClosed || !args.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var deferral = args.GetDeferral();
+        try
+        {
+            var items = await args.DataView.GetStorageItemsAsync();
+            if (_isWindowClosed || FileTranslationState.IsBusy) return;
+            if (items.Count != 1 || items[0] is not StorageFile file)
+            {
+                ShowInfo(Localization.Text("请每次拖入一个支持的文件，不支持文件夹。"), InfoBarSeverity.Warning);
+                return;
+            }
+            if (await ImportTextFileAsync(file)) args.AcceptedOperation = DataPackageOperation.Copy;
+        }
+        catch (Exception ex)
+        {
+            if (!_isWindowClosed) ShowInfo(Localization.Text("导入文件失败：") + ex.Message, InfoBarSeverity.Error);
+        }
+        finally { deferral.Complete(); }
+    }
+
     private async Task PickTextFileAsync()
     {
-        if (_isFileTranslating) return;
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        picker.FileTypeFilter.Add(".txt");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-        var file = await picker.PickSingleFileAsync();
-        if (file is null || _isFileTranslating) return;
-        var properties = await file.GetBasicPropertiesAsync();
-        const ulong maximumFileBytes = 5UL * 1024 * 1024;
-        if (properties.Size > maximumFileBytes)
+        if (FileTranslationState.IsBusy || _isWindowClosed) return;
+        // Reserve the import operation while the picker is open as well as while reading.
+        _fileTranslationStore!.Update(state => state with { IsImporting = true });
+        try
         {
-            ShowInfo(Localization.Text("文件超过 5 MB 上限，无法进行文件翻译。"), InfoBarSeverity.Warning);
-            return;
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            foreach (var extension in FileTextImportService.SupportedExtensions) picker.FileTypeFilter.Add(extension);
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            var file = await picker.PickSingleFileAsync();
+            if (_isWindowClosed) return;
+            _fileTranslationStore.Update(state => state with { IsImporting = false });
+            if (file is not null) await ImportTextFileAsync(file);
         }
-        if (_isFileTranslating) return;
-        _selectedTextFile = file;
-        _fileTranslationStore!.Update(state => state with
+        catch (Exception ex)
         {
-            FilePath = file.Path,
-            FileSize = FormatFileSize(properties.Size),
-            Output = string.Empty,
-            ProgressText = string.Empty,
-        });
-        UpdateFileModeAvailability();
+            if (!_isWindowClosed) ShowInfo(Localization.Text("导入文件失败：") + ex.Message, InfoBarSeverity.Error);
+        }
+        finally { if (!_isWindowClosed) _fileTranslationStore.Update(state => state with { IsImporting = false }); }
+    }
+
+    private async Task<bool> ImportTextFileAsync(StorageFile file)
+    {
+        if (FileTranslationState.IsBusy || _isWindowClosed) return false;
+        using var cancellation = new CancellationTokenSource();
+        _fileImportCts = cancellation;
+        _fileTranslationStore!.Update(state => state with { IsImporting = true });
+        try
+        {
+            if (!FileTextImportService.IsSupported(file.FileType))
+                throw new InvalidDataException(Localization.Text("不支持此文件格式，请选择支持的文本或文档文件。"));
+            var properties = await file.GetBasicPropertiesAsync();
+            if (properties.Size > FileTextImportService.MaximumFileBytes)
+                throw new InvalidDataException(Localization.Text("文件超过 5 MB 上限，无法进行文件翻译。"));
+            using var stream = await file.OpenStreamForReadAsync();
+            var text = await FileTextImportService.ReadAsync(stream, file.FileType, cancellation.Token);
+            if (_isWindowClosed) return false;
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                ShowInfo(Localization.Text("所选文件中没有可翻译的文本。"), InfoBarSeverity.Warning);
+                return false;
+            }
+            // Commit only after extraction succeeds, preserving the previous file and output on failure.
+            _selectedTextFile = file;
+            _selectedFileText = text;
+            const int previewLength = 6000;
+            var end = Math.Min(previewLength, text.Length);
+            if (end > 0 && end < text.Length && char.IsHighSurrogate(text[end - 1])) end--;
+            _fileTranslationStore.Update(state => state with
+            {
+                FilePath = string.IsNullOrEmpty(file.Path) ? file.Name : file.Path,
+                FileSize = FormatFileSize(properties.Size), SourcePreview = text[..end], IsPreviewTruncated = end < text.Length,
+                Output = string.Empty, ProgressText = string.Empty,
+            });
+            UpdateFileModeAvailability();
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception ex)
+        {
+            if (!_isWindowClosed) ShowInfo(Localization.Text("导入文件失败：") + ex.Message, InfoBarSeverity.Error);
+            return false;
+        }
+        finally
+        {
+            _fileImportCts = null;
+            if (!_isWindowClosed) _fileTranslationStore.Update(state => state with { IsImporting = false });
+        }
     }
 
     private async Task TranslateFileAsync()
     {
-        if (_isFileTranslating || _selectedTextFile is null) return;
+        if (_isFileTranslating || FileTranslationState.IsImporting || _selectedTextFile is null || _isWindowClosed) return;
         var mode = FileTranslationState.ModeIndex;
         var configurationError = GetTranslationConfigurationError(mode);
         if (configurationError is not null)
@@ -171,7 +254,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        var file = _selectedTextFile;
         var sourceLanguage = Languages.ElementAtOrDefault(FileTranslationState.SourceLanguageIndex) ?? Languages[0];
         var targetLanguage = _fileTargetLanguages.ElementAtOrDefault(FileTranslationState.TargetLanguageIndex) ?? Languages[3];
         using var cancellation = new CancellationTokenSource();
@@ -182,7 +264,7 @@ public sealed partial class MainWindow
         UpdateUiState();
         try
         {
-            var sourceText = await ReadTextFileAsync(file.Path);
+            var sourceText = _selectedFileText;
             token.ThrowIfCancellationRequested();
             if (sourceText.Length == 0)
             {
@@ -210,13 +292,18 @@ public sealed partial class MainWindow
                     var completedChunks = string.Concat(translatedChunks);
                     translatedChunks.Add(await TranslateFileChunkWithRetryAsync(
                         chunks[index], mode, sourceLanguage, targetLanguage, token,
-                        text => _fileTranslationStore.Update(state => state with { Output = completedChunks + text })));
+                        text =>
+                        {
+                            if (!_isWindowClosed && !token.IsCancellationRequested)
+                                _fileTranslationStore.Update(state => state with { Output = completedChunks + text });
+                        }));
                     token.ThrowIfCancellationRequested();
                     _fileTranslationStore.Update(state => state with { Output = string.Concat(translatedChunks) });
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {
+                    if (_isWindowClosed) return;
                     _fileTranslationStore.Update(state => state with { Output = string.Concat(translatedChunks) });
                     ShowInfo(Localization.Text("第 {0}/{1} 块翻译失败：{2}", index + 1, chunks.Count, ex.Message), InfoBarSeverity.Error);
                     return;
@@ -231,19 +318,20 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException)
         {
+            if (_isWindowClosed) return;
             _fileTranslationStore!.Update(state => state with { Output = string.Empty });
             ShowInfo(Localization.Text("已取消文件翻译，未生成任何文件。"), InfoBarSeverity.Warning);
         }
-        catch (InvalidDataException ex) { ShowInfo(ex.Message, InfoBarSeverity.Error); }
+        catch (InvalidDataException ex) { if (!_isWindowClosed) ShowInfo(ex.Message, InfoBarSeverity.Error); }
         catch (Exception ex)
         {
-            ShowInfo(Localization.Text("读取或翻译文件失败：") + ex.Message, InfoBarSeverity.Error);
+            if (!_isWindowClosed) ShowInfo(Localization.Text("读取或翻译文件失败：") + ex.Message, InfoBarSeverity.Error);
         }
         finally
         {
             _isFileTranslating = false;
             _fileTranslationCts = null;
-            UpdateUiState();
+            if (!_isWindowClosed) UpdateUiState();
         }
     }
 
@@ -251,12 +339,15 @@ public sealed partial class MainWindow
     {
         var wasOpen = FileTranslationState.IsClearConfirmationOpen;
         _fileTranslationStore!.Update(state => state with { IsClearConfirmationOpen = false });
-        if (!wasOpen || !confirmed || _isFileTranslating || _selectedTextFile is null) return;
+        if (!wasOpen || !confirmed || FileTranslationState.IsBusy || _selectedTextFile is null) return;
         _selectedTextFile = null;
+        _selectedFileText = string.Empty;
         _fileTranslationStore.Update(state => state with
         {
             FilePath = Localization.Text("尚未选择文件"),
             FileSize = string.Empty,
+            SourcePreview = string.Empty,
+            IsPreviewTruncated = false,
             Output = string.Empty,
             ProgressText = string.Empty,
         });

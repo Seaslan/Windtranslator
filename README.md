@@ -14,6 +14,7 @@
 - API Key 由用户手动输入，可按模型分别管理，并可选择保存到 Windows 凭据库
 - AI 翻译支持提示词风格、补充提示词，以及解释、读音和词性选项
 - 图片翻译：可配置接口地址和多个图片模型，使用视觉模型识别并翻译图片文字
+- 文件翻译：支持 TXT、Markdown、CSV/TSV、JSON/XML、HTML、日志与配置文件、SRT/VTT 字幕、DOCX 和 ODT；可选择或拖入一个文件（最大 5 MB），预览提取的文本，再使用 API、AI 或本地模式翻译。文档仅提取正文，字幕去除时间轴，译文导出为 TXT，不保留原文件排版
 - 本地翻译：支持 OpenAI 兼容接口，也支持 Mozilla Translations（Bergamot）模型
 - 语音输入：Windows 语音识别
 - 语音输出：Windows 文本转语音
@@ -105,6 +106,7 @@ Windtanslator (风译 in Chinese) is a WinUI 3 desktop translation tool for Wind
 - API keys are entered manually and can optionally be stored in Windows Credential Manager
 - Custom additional instructions for AI prompts
 - Configurable image translation endpoint and multiple vision models
+- File translation: choose or drop one TXT, Markdown, CSV/TSV, JSON/XML, HTML, log/configuration, SRT/VTT, DOCX, or ODT file (up to 5 MB), preview its extracted text, then translate using API, AI, or local mode. Documents provide body text and subtitles omit timing; translations export as TXT without preserving the original layout
 - Local translation through an OpenAI-compatible endpoint or Mozilla Translations (Bergamot) models
 - Windows speech recognition for voice input
 - Windows text-to-speech for voice output

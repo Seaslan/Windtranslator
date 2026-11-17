@@ -64,7 +64,6 @@ public sealed record SettingsPageState
     public bool DictionaryConfirmRemove { get; init; }
     public string DictionaryStatus { get; init; } = string.Empty;
     public int HistoryLimitIndex { get; init; } = 2;
-    public double PanelWidth { get; init; } = 760;
     public IReadOnlySet<string> Expanded { get; init; } = new HashSet<string>();
 }
 
@@ -113,25 +112,27 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
     public override Element Render()
     {
         var state = UseExternalStore(store.Subscribe, () => store.State);
-        return ScrollView(
-            VStack(12,
-                SettingsUi.Section("S83095a6428e8d956"),
-                MachineTranslation(state),
-                ProviderSettingsUi.Catalog(store, state),
-                ProviderSettingsUi.Ai(store, state),
-                ImageSettings(state), LocalSettings(state), OfflineSettings(state),
-                SettingsUi.Section("Sa1a42cd9b16e2162").Margin(4, 16, 4, 0),
-                General(state), Input(state), History(state), DictionarySettingsUi.Card(store, state), Realtime(state),
-                DictionarySettingsUi.ConfirmRemove(store, state),
-                ProviderSettingsUi.Dialog(store, state))
-                .Width(state.PanelWidth).MaxWidth(760).HAlign(HorizontalAlignment.Center)
-                .Padding(36, 36, 36, 16))
+        return ScrollViewer(
+            Grid([GridSize.Star()], [GridSize.Auto],
+                VStack(12,
+                    SettingsUi.Section("S83095a6428e8d956"),
+                    MachineTranslation(state),
+                    ProviderSettingsUi.Catalog(store, state),
+                    ProviderSettingsUi.Ai(store, state),
+                    ImageSettings(state), LocalSettings(state), OfflineSettings(state),
+                    SettingsUi.Section("Sa1a42cd9b16e2162").Margin(0, 16, 0, 0),
+                    General(state), Input(state), History(state), DictionarySettingsUi.Card(store, state), Realtime(state),
+                    DictionarySettingsUi.ConfirmRemove(store, state),
+                    ProviderSettingsUi.Dialog(store, state))
+                    .MaxWidth(760).HAlign(HorizontalAlignment.Stretch))
+                .Padding(24))
             .HorizontalContentAlignment(HorizontalAlignment.Stretch)
+            .HorizontalScrollMode(ScrollMode.Disabled).ZoomMode(ZoomMode.Disabled)
             .Set(scroll => {
-                scroll.HorizontalScrollBarVisibility = ScrollingScrollBarVisibility.Hidden;
-                scroll.VerticalScrollBarVisibility = ScrollingScrollBarVisibility.Auto;
-            })
-            .OnSizeChanged((_, args) => store.Update(s => s with { PanelWidth = Math.Min(760, Math.Max(0, args.NewSize.Width)) }));
+                scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                scroll.UseLayoutRounding = true;
+            });
     }
 
 
@@ -174,7 +175,7 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
             VStack(8,
                 ComboBox(new[] { Localization.Text("本地接口"), Localization.Text("Mozilla Translations 模型") }, state.LocalSourceIndex,
                     index => { if (index >= 0 && index <= 1) store.Edit(s => s with { LocalSourceIndex = index }); })
-                    .AutomationName(Localization.Get("S8f4e49aeafbade43")),
+                    .AutomationName(Localization.Get("S8f4e49aeafbade43")).MinWidth(0).HAlign(HorizontalAlignment.Stretch),
                 VStack(8,
                     TextBlock(Localization.Get("S03b11112dc970014")),
                     TextBox(state.LocalEndpoint, value => store.Edit(s => s with { LocalEndpoint = value }), placeholderText: "http://localhost:11434/v1")
@@ -188,11 +189,6 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
 
     private Element OfflineSettings(SettingsPageState state)
     {
-        var header = Grid([GridSize.Px(24), GridSize.Star()], [GridSize.Auto],
-            Icon("Download").Size(20, 20).VAlign(VerticalAlignment.Center),
-            VStack(2, BodyStrong(state.OfflineHeader).TextWrapping(), SettingsUi.Description("Sce3334d85570c680"))
-                .VAlign(VerticalAlignment.Center).Grid(column: 1))
-            .MinHeight(64).Padding(4, 6, 8, 6).Set(grid => grid.ColumnSpacing = 12);
         var rows = state.OfflineModels.Select(model =>
             Grid([GridSize.Star(), GridSize.Auto, GridSize.Auto], [GridSize.Auto],
                 VStack(4, BodyStrong(model.Title).TextWrapping(),
@@ -202,19 +198,14 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
                 Button(Localization.Get("S2f9daa828907b93f"), () => store.DeleteOfflineModel(model.Id))
                     .AutomationName(Localization.Get("S2f9daa828907b93f")).IsEnabled(model.IsInstalled).MinWidth(64).Grid(column: 2))
                 .Padding(4, 6, 4, 6).Set(grid => grid.ColumnSpacing = 12).WithKey(model.Id)).ToArray();
-        return Border(
-            (Expander(state.OfflineHeader,
+        return SettingsUi.Card(store, state, "offline", "Sb385619812be9a22", "Sce3334d85570c680", Icon("Download"),
                 VStack(8,
                     Grid([GridSize.Auto, GridSize.Star()], [GridSize.Auto],
                         Button(Localization.Get("S6338f8924dee7084"), store.RefreshOfflineModels)
                             .AutomationName(Localization.Get("S6338f8924dee7084")).IsEnabled(state.CanRefreshOfflineModels),
                         TextBlock(state.OfflineStatus).TextWrapping().Foreground(Theme.SecondaryText)
                             .VAlign(VerticalAlignment.Center).Grid(column: 1)).Set(grid => grid.ColumnSpacing = 8),
-                    VStack(4, rows)).Margin(16, 0, 16, 16),
-                state.Expanded.Contains("offline"), value => store.Expand("offline", value)) with { HeaderTemplate = header })
-                .HorizontalContentAlignment(HorizontalAlignment.Stretch).HAlign(HorizontalAlignment.Stretch))
-            .Background(Theme.Ref("WindCardBackgroundBrush")).WithBorder(Theme.Ref("WindCardStrokeBrush"), 1)
-            .CornerRadius(8).HAlign(HorizontalAlignment.Stretch).WithKey("offline");
+                    VStack(4, rows)), titleText: state.OfflineHeader);
     }
 
     private Element General(SettingsPageState state) =>
@@ -222,24 +213,20 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
             VStack(8,
                 ComboBox(new[] { Localization.Text("跟随系统"), "简体中文", "English" }, state.UiLanguageIndex,
                     index => { if (index >= 0 && index <= 2) store.Edit(s => s with { UiLanguageIndex = index }); })
-                    .Header(Localization.Get("S3d13868593ae4eeb")).Width(180).HAlign(HorizontalAlignment.Left),
+                    .Header(Localization.Get("S3d13868593ae4eeb")).MinWidth(0).HAlign(HorizontalAlignment.Stretch),
                 SettingsUi.Description("S68ab31f0f5faf650"),
                 ComboBox(new[] { Localization.Text("跟随系统"), Localization.Text("浅色"), Localization.Text("深色") }, state.ThemeIndex,
                     index => { if (index >= 0 && index <= 2) store.Edit(s => s with { ThemeIndex = index }); })
-                    .Header(Localization.Get("S0e61f173997cf413")).Width(180).HAlign(HorizontalAlignment.Left),
+                    .Header(Localization.Get("S0e61f173997cf413")).MinWidth(0).HAlign(HorizontalAlignment.Stretch),
                 CheckBox(state.Mica, value => store.Edit(s => s with { Mica = value }), Localization.Get("Sa750b72486c0d855")),
-                Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-                    VStack(2, BodyStrong(Localization.Get("Sa63886dd9f495cd7")).TextWrapping(), SettingsUi.Description("Sc6755fea10868a8d"))
-                        .VAlign(VerticalAlignment.Center),
-                    ToggleSwitch(state.AlwaysOnTop, value => store.Edit(s => s with { AlwaysOnTop = value }), onContent: "", offContent: "")
-                        .AutomationName(Localization.Get("Sa63886dd9f495cd7")).MinWidth(0).VAlign(VerticalAlignment.Center).Grid(column: 1))
-                    .Set(grid => grid.ColumnSpacing = 16)));
+                SettingsUi.ToggleRow("Sa63886dd9f495cd7", state.AlwaysOnTop,
+                    value => store.Edit(s => s with { AlwaysOnTop = value }), "Sc6755fea10868a8d")));
 
     private Element Input(SettingsPageState state) =>
         SettingsUi.Card(store, state, "input", "See2638183d3ea860", "S3e0d676d2d85073d", Icon(FontIcon("\uE765", fontSize: 20)),
             VStack(12,
-                ToggleSwitch(state.EnterToTranslate, value => store.Edit(s => s with { EnterToTranslate = value }),
-                    onContent: "", offContent: "", header: Localization.Get("Sde8c617ef05a23d7")).MinWidth(0),
+                SettingsUi.ToggleRow("Sde8c617ef05a23d7", state.EnterToTranslate,
+                    value => store.Edit(s => s with { EnterToTranslate = value })),
                 SettingsUi.Shortcut(Localization.Text(state.EnterToTranslate ? "翻译文本" : "插入换行"), "Enter"),
                 SettingsUi.Shortcut(Localization.Get("S656f978003f64dfe"), "Shift+Enter").IsVisible(state.EnterToTranslate),
                 SettingsUi.Shortcut(Localization.Get("S3bdb827c9c041bd1"), "Ctrl+T")));
@@ -248,14 +235,12 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
         SettingsUi.Card(store, state, "history", "S25a4303fc7712d0a", "Sfd3e65ef362dee63", Icon("Clock"),
             ComboBox(new[] { Localization.Text("不保存翻译历史"), Localization.Text("5 条"), Localization.Text("20 条"), Localization.Text("无上限") },
                 state.HistoryLimitIndex, index => { if (index >= 0 && index <= 3) store.Edit(s => s with { HistoryLimitIndex = index }); })
-                .AutomationName(Localization.Get("S25a4303fc7712d0a")).MinWidth(180));
+                .AutomationName(Localization.Get("S25a4303fc7712d0a")).MinWidth(0).HAlign(HorizontalAlignment.Stretch));
 
     private Element Realtime(SettingsPageState state) =>
         SettingsUi.Card(store, state, "realtime", "S8251b844088b0ecd", null, Icon(FontIcon("\uE713", fontSize: 20)),
-            VStack(8,
-                ToggleSwitch(state.Realtime, value => store.Edit(s => s with { Realtime = value }),
-                    onContent: "", offContent: "", header: Localization.Get("S5a31c60d655639af")).MinWidth(0),
-                SettingsUi.Description("Sf1527fb8af9b9760")));
+            SettingsUi.ToggleRow("S5a31c60d655639af", state.Realtime,
+                value => store.Edit(s => s with { Realtime = value }), "Sf1527fb8af9b9760"));
 }
 
 public static class SettingsUi
@@ -264,24 +249,34 @@ public static class SettingsUi
         Caption(Localization.Text(enabled ? "开" : "关")).Foreground(Theme.SecondaryText).VAlign(VerticalAlignment.Center),
         ToggleSwitch(enabled, changed, onContent: "", offContent: "").MinWidth(0)
             .AutomationName(Localization.Get(label)).VAlign(VerticalAlignment.Center));
-    public static Element Section(string key) => BodyStrong(Localization.Get(key)).TextWrapping().Margin(4, 4, 4, 0);
+    public static Element Section(string key) => BodyStrong(Localization.Get(key)).TextWrapping().Margin(0, 4, 0, 0);
     public static Element Description(string key) => Caption(Localization.Get(key)).TextWrapping().Foreground(Theme.SecondaryText);
+    public static Element ToggleRow(string title, bool enabled, Action<bool> changed, string? description = null) =>
+        Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
+            VStack(4, TextBlock(Localization.Get(title)).TextWrapping(), description is null ? null : Description(description))
+                .VAlign(VerticalAlignment.Center),
+            ToggleSwitch(enabled, changed, onContent: "", offContent: "")
+                .AutomationName(Localization.Get(title)).MinWidth(0).VAlign(VerticalAlignment.Center).Grid(column: 1))
+            .Set(grid => grid.ColumnSpacing = 16);
     public static Element Shortcut(string action, string shortcut) => Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
         TextBlock(action).VAlign(VerticalAlignment.Center),
         TextBlock(shortcut).FontFamily("Consolas").VAlign(VerticalAlignment.Center).Grid(column: 1))
         .Set(grid => grid.ColumnSpacing = 16);
     public static Element Card(SettingsPageStore store, SettingsPageState state, string key, string title, string? description,
-        Element icon, Element content, Element? action = null)
+        Element icon, Element content, Element? action = null, string? titleText = null)
     {
-        var header = Grid([GridSize.Px(24), GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-            icon.Width(20).Height(20).VAlign(VerticalAlignment.Center),
-            VStack(2, BodyStrong(Localization.Get(title)).TextWrapping(),
+        var label = titleText ?? Localization.Get(title);
+        var header = Grid(action is null ? [GridSize.Px(24), GridSize.Star()] : [GridSize.Px(24), GridSize.Star(), GridSize.Auto], [GridSize.Auto],
+            icon.Width(20).Height(20).HAlign(HorizontalAlignment.Center).VAlign(VerticalAlignment.Center),
+            VStack(2, BodyStrong(label).TextWrapping(),
                 description is null ? null : Description(description)).VAlign(VerticalAlignment.Center).Grid(column: 1),
             action?.VAlign(VerticalAlignment.Center).Grid(column: 2))
-            .MinHeight(64).Padding(4, 6, 8, 6).Set(grid => grid.ColumnSpacing = 12);
+            .MinHeight(64).Padding(0, 8, 0, 8).HAlign(HorizontalAlignment.Stretch).Set(grid => grid.ColumnSpacing = 12);
         return Border(
-            (Expander(Localization.Get(title), content.Margin(16, 0, 16, 16), state.Expanded.Contains(key),
+            (Expander(label, content, state.Expanded.Contains(key),
                 value => store.Expand(key, value)) with { HeaderTemplate = header })
+                // Native header inset (16) + icon column (24) + gap (12).
+                .Padding(52, 12, 16, 16).MinWidth(0)
                 .HorizontalContentAlignment(HorizontalAlignment.Stretch).HAlign(HorizontalAlignment.Stretch))
             .Background(Theme.Ref("WindCardBackgroundBrush")).WithBorder(Theme.Ref("WindCardStrokeBrush"), 1)
             .CornerRadius(8).HAlign(HorizontalAlignment.Stretch).WithKey(key);

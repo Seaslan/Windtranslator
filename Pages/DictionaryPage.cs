@@ -19,6 +19,7 @@ public sealed record DictionaryPageState
     public int SelectedIndex { get; init; } = -1;
     public bool IsSearching { get; init; }
     public bool IsImporting { get; init; }
+    public bool IsSynthesizing { get; init; }
     public string Status { get; init; } = string.Empty;
     public double Width { get; init; } = 800;
 }
@@ -29,6 +30,7 @@ public sealed class DictionaryPageStore
     public DictionaryPageState State { get; private set; } = new();
     public Action<string> QueryChanged { get; init; } = _ => { };
     public Action Search { get; init; } = () => { };
+    public Action<string> Speak { get; init; } = _ => { };
     public Action OpenSettings { get; init; } = () => { };
     public Action Subscribe(Action callback) { Changed += callback; return () => Changed -= callback; }
     public void Update(Func<DictionaryPageState, DictionaryPageState> update)
@@ -48,15 +50,10 @@ public sealed class DictionaryPageView(DictionaryPageStore store) : Component
         var hasDictionary = state.Dictionary is not null;
         var narrow = state.Width < 640;
         var entry = state.SelectedIndex >= 0 && state.SelectedIndex < state.Results.Count ? state.Results[state.SelectedIndex] : null;
-        var search = Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-            TextBox(state.Query, store.QueryChanged, placeholderText: Localization.Text("输入英文单词或短语"))
-                .MaxLength(256).AutomationName(Localization.Text("查词"))
-                .OnKeyDown((_, args) => { if (args.Key == Windows.System.VirtualKey.Enter) { store.Search(); args.Handled = true; } })
-                .IsEnabled(hasDictionary),
-            Button(Icon("Find"), store.Search).AccentButton()
-                .AutomationName(Localization.Text("查词")).ToolTip(Localization.Text("查词"))
-                .IsEnabled(hasDictionary && !state.IsImporting).Grid(column: 1))
-            .Set(grid => grid.ColumnSpacing = 8);
+        var search = TextBox(state.Query, store.QueryChanged, placeholderText: Localization.Text("输入英文单词或短语"))
+            .MaxLength(256).AutomationName(Localization.Text("查词"))
+            .OnKeyDown((_, args) => { if (args.Key == Windows.System.VirtualKey.Enter) { store.Search(); args.Handled = true; } })
+            .IsEnabled(hasDictionary);
 
         var list = ListView((int?)state.SelectedIndex,
                 index => { if (index >= 0 && index < store.State.Results.Count) store.Update(s => s with { SelectedIndex = index }); },
@@ -70,7 +67,7 @@ public sealed class DictionaryPageView(DictionaryPageStore store) : Component
             .HAlign(HorizontalAlignment.Stretch).VAlign(VerticalAlignment.Stretch);
         if (narrow) list = list.MaxHeight(180);
 
-        var detail = TextScroller(entry is null ? Empty() : Detail(entry))
+        var detail = TextScroller(entry is null ? Empty() : Detail(entry, store, state.IsSynthesizing))
             .Grid(column: narrow ? 0 : 1, row: narrow ? 1 : 0);
         var results = Grid(narrow ? [GridSize.Star()] : [GridSize.Px(240), GridSize.Star()],
                 narrow ? [GridSize.Auto, GridSize.Star()] : [GridSize.Star()],
@@ -117,10 +114,16 @@ public sealed class DictionaryPageView(DictionaryPageStore store) : Component
             scroll.UseLayoutRounding = true;
         });
 
-    private static Element Detail(DictionaryEntry entry) => Border(
+    private static Element Detail(DictionaryEntry entry, DictionaryPageStore store, bool isSynthesizing) => Border(
             VStack(20,
                 VStack(6,
-                    Title(entry.Word).TextWrapping().IsTextSelectionEnabled(),
+                    Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
+                        Title(entry.Word).TextWrapping().IsTextSelectionEnabled().VAlign(VerticalAlignment.Center),
+                        Button(Icon("Audio"), () => store.Speak(entry.Word))
+                            .AutomationName(Localization.Text("朗读单词")).ToolTip(Localization.Text("朗读单词"))
+                            .IsEnabled(!isSynthesizing && !string.IsNullOrWhiteSpace(entry.Word))
+                            .Width(38).MinHeight(34).Padding(8, 6).VAlign(VerticalAlignment.Top).Grid(column: 1))
+                        .Set(grid => grid.ColumnSpacing = 8),
                     TextBlock(entry.Phonetic).TextWrapping().IsTextSelectionEnabled().Foreground(Theme.SecondaryText)
                         .IsVisible(entry.Phonetic.Length > 0)),
                 Section(Localization.Text("中文释义"), entry.Translation),

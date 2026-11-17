@@ -148,6 +148,8 @@ public sealed partial class MainWindow : Window
             _isWindowClosed = true;
             CancelRealtimeTranslation();
             CancelDictionaryOperations();
+            _fileImportCts?.Cancel();
+            _fileTranslationCts?.Cancel();
             AppWindow.Changed -= AppWindow_Changed;
             NetworkInformation.NetworkStatusChanged -= NetworkInformation_NetworkStatusChanged;
             Clipboard.ContentChanged -= Clipboard_ContentChanged;
@@ -1317,85 +1319,29 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static async Task<string> ReadTextFileAsync(string path)
-    {
-        var bytes = await File.ReadAllBytesAsync(path);
-        if (bytes.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-            {
-                return new UTF8Encoding(false, true).GetString(bytes, 3, bytes.Length - 3);
-            }
-
-            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-            {
-                return new UnicodeEncoding(false, false, true).GetString(bytes, 2, bytes.Length - 2);
-            }
-
-            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-            {
-                return new UnicodeEncoding(true, false, true).GetString(bytes, 2, bytes.Length - 2);
-            }
-
-            try
-            {
-                return new UTF8Encoding(false, true).GetString(bytes);
-            }
-            catch (DecoderFallbackException)
-            {
-                return Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)
-                    .GetString(bytes);
-            }
-        }
-        catch (DecoderFallbackException ex)
-        {
-            throw new InvalidDataException(Localization.Text("无法识别文件编码。请将文件保存为 UTF-8、UTF-16 或 GBK 后重试。"), ex);
-        }
-    }
-
     private static List<string> SplitTextIntoChunks(string text)
     {
         const int chunkSize = 1800;
         var chunks = new List<string>();
         var chunkStart = 0;
-        var position = 0;
-
-        while (position < text.Length)
+        while (chunkStart < text.Length)
         {
-            var lineEnd = position;
-            while (lineEnd < text.Length && text[lineEnd] != '\r' && text[lineEnd] != '\n')
+            var end = Math.Min(chunkStart + chunkSize, text.Length);
+            if (end < text.Length)
             {
-                lineEnd++;
+                // Prefer complete lines, but also bound single paragraphs/minified JSON.
+                var lineBreak = text.LastIndexOf('\n', end - 1, end - chunkStart);
+                if (lineBreak >= chunkStart) end = lineBreak + 1;
+                else
+                {
+                    lineBreak = text.LastIndexOf('\r', end - 1, end - chunkStart);
+                    if (lineBreak >= chunkStart) end = lineBreak + 1;
+                }
+                if (text[end - 1] == '\r' && text[end] == '\n') end--;
+                if (char.IsHighSurrogate(text[end - 1]) && char.IsLowSurrogate(text[end])) end--;
             }
-
-            var nextLineStart = lineEnd;
-            if (nextLineStart < text.Length && text[nextLineStart] == '\r')
-            {
-                nextLineStart++;
-            }
-
-            if (nextLineStart < text.Length && text[nextLineStart] == '\n')
-            {
-                nextLineStart++;
-            }
-
-            if (lineEnd - chunkStart >= chunkSize && position > chunkStart)
-            {
-                chunks.Add(text[chunkStart..position]);
-                chunkStart = position;
-            }
-
-            position = nextLineStart;
-        }
-
-        if (chunkStart < text.Length)
-        {
-            chunks.Add(text[chunkStart..]);
+            chunks.Add(text[chunkStart..end]);
+            chunkStart = end;
         }
 
         return chunks;
