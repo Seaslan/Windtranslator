@@ -29,6 +29,7 @@ public static class AppSettingsStore
                 settings.AvailableModels ??= new(StringComparer.OrdinalIgnoreCase);
                 settings.ImageEndpoints ??= new(StringComparer.OrdinalIgnoreCase);
                 settings.ImageModels ??= new();
+                settings.Speech = (settings.Speech ?? SpeechSettings.Default).Normalize();
                 return settings;
             }
         }

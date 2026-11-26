@@ -25,7 +25,7 @@ $controller = Join-Path $probeDirectory 'Controller.cs'
 $code | Set-Content -LiteralPath $controller -Encoding UTF8
 $arguments = @('/nologo', '/target:exe', '/nullable:enable', '/langversion:preview', ('/out:"' + $probeDirectory + '/Probe.dll"'))
 $arguments += Get-ChildItem (Join-Path $pack.FullName 'ref/net10.0/*.dll') | ForEach-Object { '/r:"' + $_.FullName + '"' }
-$arguments += @('Services/FileTextImportService.cs', 'tools/FileImportProbe.cs.txt') | ForEach-Object { '"' + (Join-Path $repository $_) + '"' }
+$arguments += @('Models/TranslationModels.cs', 'Services/FileTextImportService.cs', 'Services/TranslationService.cs', 'Services/DeepSeekDocumentTranslation.cs', 'tools/FileImportProbe.cs.txt') | ForEach-Object { '"' + (Join-Path $repository $_) + '"' }
 $arguments += '"' + $controller + '"'
 $response = Join-Path $probeDirectory 'compile.rsp'
 $arguments | Set-Content -LiteralPath $response -Encoding UTF8

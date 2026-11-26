@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Path $probeDirectory | Out-Null
 $probeAssembly = Join-Path $probeDirectory 'DictionaryProbe.dll'
 $compilerArguments = @('/nologo', '/target:exe', '/nullable:enable', '/langversion:preview', ('/out:"' + $probeAssembly + '"'))
 $compilerArguments += Get-ChildItem (Join-Path $referencePack.FullName 'ref/net10.0/*.dll') | ForEach-Object { '/r:"' + $_.FullName + '"' }
-$compilerArguments += @('Models/DictionaryModels.cs', 'Services/DictionaryService.cs', 'Services/StarDictReader.cs', 'tools/DictionaryProbe.cs.txt', 'tools/DictionaryControllerProbe.cs.txt') | ForEach-Object { '"' + (Join-Path $repository $_) + '"' }
+$compilerArguments += @('Models/DictionaryModels.cs', 'Models/TranslationModels.cs', 'Services/DictionaryService.cs', 'Services/StarDictReader.cs', 'tools/DictionaryProbe.cs.txt', 'tools/DictionaryControllerProbe.cs.txt') | ForEach-Object { '"' + (Join-Path $repository $_) + '"' }
 # Exercise the actual page stores and async window methods without starting WinUI.
 $pageSource = Get-Content (Join-Path $repository 'Pages/DictionaryPage.cs') -Raw
 $settingsSource = Get-Content (Join-Path $repository 'Pages/SettingsPage.cs') -Raw

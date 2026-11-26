@@ -112,19 +112,6 @@ public sealed partial class MainWindow
         SaveSettings();
     }
 
-    private async Task SpeakFavoriteAsync(FavoriteTranslation favorite)
-    {
-        try
-        {
-            ShowInfo(Localization.Text("正在合成语音..."), InfoBarSeverity.Informational);
-            await _speechOutput.SpeakAsync(favorite.SourceText, favorite.SourceSpeechTag);
-            SetSpeakingState(true);
-            ShowInfo(Localization.Text("正在朗读源文本。"), InfoBarSeverity.Informational);
-        }
-        catch (Exception ex)
-        {
-            SetSpeakingState(false);
-            ShowInfo(Localization.Text("无法播放语音：") + ex.Message, InfoBarSeverity.Error);
-        }
-    }
+    private Task SpeakFavoriteAsync(FavoriteTranslation favorite) =>
+        SpeakTextAsync(favorite.SourceText, favorite.SourceSpeechTag, Localization.Text("正在朗读源文本。"));
 }

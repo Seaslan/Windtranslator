@@ -4,7 +4,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Windtranslator.Services;
@@ -51,7 +54,7 @@ internal static class FileImportProbe
             task.GetAwaiter().GetResult();
         }
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
-        Console.WriteLine($"Passed {_checks} file extraction and import/drop controller checks. WinUI/StorageFile are mocked; parsers and controller methods are actual source.");
+        Console.WriteLine($"Passed {_checks} file extraction, import/drop and DeepSeek request checks. WinUI, StorageFile and HTTP responses are mocked.");
     }
     private static async Task RunAsync()
     {
@@ -90,6 +93,80 @@ internal static class FileImportProbe
         try { await Read(word, ".docx", cancellation.Token); throw new Exception("Cancellation ignored"); }
         catch (OperationCanceledException) { Check(true, "Cancellation"); }
         await Windtranslator.MainWindow.CheckImportAsync(word);
+        await CheckDeepSeekDocumentAsync();
+    }
+
+    private static async Task CheckDeepSeekDocumentAsync()
+    {
+        const string root = "https://api.deepseek.com";
+        Check(TranslationService.SupportsDeepSeekDocumentParsing(root + "/v1/chat/completions", "deepseek-flash"), "Official endpoint supports cloud documents");
+        Check(!TranslationService.SupportsDeepSeekDocumentParsing(root, "deepseek-v4-pro"), "Unavailable document model is excluded");
+        Check(!TranslationService.SupportsDeepSeekDocumentParsing(root + ".example.test", "deepseek-flash"), "Other endpoints cannot accept cloud documents");
+        foreach (var scenario in new[] { "json", "stream", "limit", "upload-error", "cancel" })
+        {
+            using var cancellation = new CancellationTokenSource();
+            var requests = new List<string>();
+            var parsed = false;
+            var updates = new List<string>();
+            using var client = new HttpClient(new DocumentHandler(async (request, token) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                requests.Add(request.Method.Method + " " + url);
+                Check(request.Headers.Authorization?.Parameter == "test-key", "Request uses provider key");
+                if (url == root + "/files" && request.Method == HttpMethod.Post)
+                {
+                    var parts = ((MultipartFormDataContent)request.Content!).ToArray();
+                    Check(parts.Length == 2 && parts[0].Headers.ContentDisposition?.Name?.Trim('"') == "purpose", "Purpose precedes file");
+                    Check(await parts[0].ReadAsStringAsync(token) == "text_recognition", "Upload requests text recognition");
+                    Check(parts[1].Headers.ContentDisposition?.FileName?.Trim('"') == "report.pdf" && await parts[1].ReadAsStringAsync(token) == "sample document", "Upload carries selected bytes and file name");
+                    return scenario == "upload-error" ? Reply(HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"bad document\"}}")
+                        : Reply(HttpStatusCode.OK, "{\"id\":\"file-api-test\"}");
+                }
+                if (url == root + "/chat/completions")
+                {
+                    Check(parsed, "Parsing completion is reported before chat");
+                    using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+                    var body = json.RootElement;
+                    var content = body.GetProperty("messages")[1].GetProperty("content");
+                    Check(body.GetProperty("model").GetString() == "deepseek-flash" && body.GetProperty("stream").GetBoolean() == (scenario == "stream"), "Chat reuses model and streaming choice");
+                    Check(content[0].GetProperty("type").GetString() == "file" && content[0].GetProperty("file_id").GetString() == "file-api-test", "Chat references uploaded file");
+                    Check(content[1].GetProperty("text").GetString() == "translate into French", "Chat includes translation instruction");
+                    if (scenario == "stream") return Reply(HttpStatusCode.OK, "data: {\"choices\":[{\"delta\":{\"content\":\"Bon\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"jour\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+                    return Reply(HttpStatusCode.OK, scenario == "limit"
+                        ? "{\"choices\":[{\"message\":{\"content\":\"partial\"},\"finish_reason\":\"length\"}]}"
+                        : "{\"choices\":[{\"message\":{\"content\":\"Bonjour\"},\"finish_reason\":\"stop\"}]}");
+                }
+                Check(request.Method == HttpMethod.Delete && url == root + "/files/file-api-test" && !token.IsCancellationRequested, "Cleanup targets uploaded file with its own token");
+                return Reply(HttpStatusCode.OK, "{\"deleted\":true}");
+            }));
+            var service = new TranslationService(client, client);
+            try
+            {
+                using var input = new MemoryStream(Bytes("sample document"));
+                var result = await service.TranslateDeepSeekDocumentAsync(input, "report.pdf", "test-key", "translation prompt", "translate into French",
+                    scenario == "stream", () => { parsed = true; if (scenario == "cancel") cancellation.Cancel(); }, updates.Add, cancellation.Token);
+                Check(scenario is "json" or "stream" && result == "Bonjour" && updates.Last() == result, "Complete translation delivered");
+                if (scenario == "stream") Check(updates.First() == "Bon", "First streamed result arrives before completion");
+            }
+            catch (InvalidOperationException ex) when (scenario is "limit" or "upload-error")
+            {
+                Check(ex.Message.Contains(scenario == "limit" ? "输出上限" : "bad document"), "User-facing error retains reason");
+            }
+            catch (OperationCanceledException) when (scenario == "cancel") { Check(true, "Cloud translation canceled"); }
+            Check(scenario switch
+            {
+                "upload-error" => requests.Count == 1 && !parsed,
+                "cancel" => requests.Count == 2 && requests[^1].StartsWith("DELETE "),
+                _ => requests.Count == 3 && requests[^1].StartsWith("DELETE "),
+            }, "Upload, chat and cleanup are sequenced for " + scenario);
+        }
+    }
+
+    private static HttpResponseMessage Reply(HttpStatusCode status, string content) => new(status) { Content = new StringContent(content) };
+
+    private sealed class DocumentHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);
     }
     private sealed class UiContext : SynchronizationContext, IDisposable
     {
@@ -100,7 +177,7 @@ internal static class FileImportProbe
     }
 }
 
-namespace Windtranslator.Services { public static class Localization { public static string Text(string value) => value; public static string Get(string key) => key; } }
+namespace Windtranslator.Services { public static class Localization { public static string Text(string value, params object[] arguments) => arguments.Length == 0 ? value : string.Format(value, arguments); public static string Get(string key) => key; } }
 namespace Windows.ApplicationModel.DataTransfer
 {
     public enum DataPackageOperation { None, Copy }
@@ -155,6 +232,7 @@ namespace Windtranslator
         private void ShowInfo(string text, Microsoft.UI.Xaml.Controls.InfoBarSeverity _) => Status = text;
         private static string FormatFileSize(ulong size) => size.ToString();
         private void UpdateFileModeAvailability() => _fileTranslationStore.Update(s => s with { HasFile = _selectedTextFile is not null });
+        private string? GetCloudDocumentConfigurationError(int mode) => mode == 1 ? null : "DeepSeek required";
         public static async Task CheckImportAsync(byte[] word)
         {
             foreach (var sample in new[] { "", "hello\r\n中文\rline\n", new string('x', 8000), new string('x', 1799) + "😀" + new string('y', 2200), new string('x', 1799) + "\r\n" + new string('y', 2200) })
@@ -199,12 +277,21 @@ namespace Windtranslator
             var folder = new Microsoft.UI.Xaml.DragEventArgs(); folder.DataView.Items = new object[] { new object() };
             window.FileTranslation_Drop(folder);
             FileImportProbe.Check(folder.Deferral.Completed && window._selectedFileText == "drop source", "Folders rejected");
+            var pdf = new Windows.Storage.StorageFile("report.pdf", FileImportProbe.Bytes("sample document")) { ReadGate = new TaskCompletionSource() };
+            FileImportProbe.Check(!await window.ImportTextFileAsync(pdf, cloud: true) && window._selectedFileText == "drop source", "Cloud import requires eligible AI mode");
+            window._fileTranslationStore.Update(s => s with { Modes = new[] { new FileTranslationModeOption("API", true, true), new FileTranslationModeOption("AI", true, true) }, ModeIndex = 1 });
+            var cloudDrop = new Microsoft.UI.Xaml.DragEventArgs();
+            cloudDrop.DataView.Items = new object[] { pdf };
+            window.FileTranslation_Drop(cloudDrop);
+            FileImportProbe.Check(cloudDrop.Deferral.Completed && window.FileTranslationState.IsCloudDocument && window.FileTranslationState.CanTranslate && window._selectedFileText == "", "Dropping a PDF stages it without opening its stream");
+            FileImportProbe.Check(await window.ImportTextFileAsync(file) && !window.FileTranslationState.IsCloudDocument, "Regular DOCX import stays local");
+            FileImportProbe.Check(await window.ImportTextFileAsync(file, cloud: true) && window.FileTranslationState.IsCloudDocument, "Cloud picker can stage DOCX explicitly");
             window._fileTranslationStore.Update(s => s with { IsTranslating = true });
             window.FileTranslation_DragOver(drop);
             FileImportProbe.Check(drop.AcceptedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.None, "Drag rejected during translation");
             window._fileTranslationStore.Update(s => s with { IsTranslating = false, IsClearConfirmationOpen = true });
             window.ConfirmClearTextFile(true);
-            FileImportProbe.Check(!window.FileTranslationState.HasFile && window._selectedFileText == "" && window.FileTranslationState.SourcePreview == "", "Clear releases source and preview");
+            FileImportProbe.Check(!window.FileTranslationState.HasFile && !window.FileTranslationState.IsCloudDocument && window._selectedFileText == "" && window.FileTranslationState.SourcePreview == "", "Clear releases source, cloud state and preview");
             var closing = new Windows.Storage.StorageFile("closing.txt", FileImportProbe.Bytes("late")) { ReadGate = new TaskCompletionSource() };
             importing = window.ImportTextFileAsync(closing);
             window._isWindowClosed = true;

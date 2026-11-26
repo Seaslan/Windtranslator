@@ -1624,4 +1624,120 @@
     <value>Could not import the file: </value>
     <comment>导入文件失败：</comment>
   </data>
+  <data name="S2b48d1ec705653bf" xml:space="preserve">
+    <value>Automatic sidebar</value>
+    <comment>自动侧边栏</comment>
+  </data>
+  <data name="Se94116577d244b24" xml:space="preserve">
+    <value>Automatically expand or collapse the sidebar based on window width. You can still toggle it manually when this is off.</value>
+    <comment>根据窗口宽度自动展开或收起侧边栏。关闭后仍可手动切换。</comment>
+  </data>
+  <data name="S262150836f0a599e" xml:space="preserve">
+    <value>Language selection</value>
+    <comment>语言选择</comment>
+  </data>
+  <data name="S4f93fdcf15345103" xml:space="preserve">
+    <value>Expand language selection</value>
+    <comment>展开语言选择</comment>
+  </data>
+  <data name="S041dd3d4e309f8b6" xml:space="preserve">
+    <value>Collapse language selection</value>
+    <comment>收起语言选择</comment>
+  </data>
+  <data name="S439065a15dd5e651" xml:space="preserve">
+    <value>Speech settings</value>
+    <comment>朗读设置</comment>
+  </data>
+  <data name="Sd1423b58d3cda805" xml:space="preserve">
+    <value>Adjust the speed, pitch, and volume of read-aloud playback.</value>
+    <comment>调整朗读时的语速、音高和音量。</comment>
+  </data>
+  <data name="Scd97a36868f31f60" xml:space="preserve">
+    <value>Speaking rate</value>
+    <comment>语速</comment>
+  </data>
+  <data name="S8fb65b97b8dc5af3" xml:space="preserve">
+    <value>Pitch</value>
+    <comment>音高</comment>
+  </data>
+  <data name="S8bf8b9780d342816" xml:space="preserve">
+    <value>Volume</value>
+    <comment>音量</comment>
+  </data>
+  <data name="S7f0a0fda741c6220" xml:space="preserve">
+    <value>Preview</value>
+    <comment>试听</comment>
+  </data>
+  <data name="Sba2e93e73037c71e" xml:space="preserve">
+    <value>Restore defaults</value>
+    <comment>恢复默认</comment>
+  </data>
+  <data name="S5d29dc132bd12067" xml:space="preserve">
+    <value>This is a speech preview. You can adjust the speaking rate, pitch, and volume.</value>
+    <comment>这是一段朗读示例，你可以调整语速、音高和音量。</comment>
+  </data>
+  <data name="S34f835e0308db50c" xml:space="preserve">
+    <value>Playing the speech preview.</value>
+    <comment>正在播放朗读示例。</comment>
+  </data>
+  <data name="Sb5d0b75882f32c53" xml:space="preserve">
+    <value>Cloud parsing requires the deepseek-flash model on the official DeepSeek endpoint in AI Translation.</value>
+    <comment>云端解析需要在 AI 翻译中选择 DeepSeek 官方接口的 deepseek-flash 模型。</comment>
+  </data>
+  <data name="S032a2e597c3888a8" xml:space="preserve">
+    <value>The file exceeds the 100 MiB limit for DeepSeek document parsing.</value>
+    <comment>文件超过 DeepSeek 云端解析的 100 MiB 上限。</comment>
+  </data>
+  <data name="S8bb8094d44bdbe74" xml:space="preserve">
+    <value>Uploading and parsing the document…</value>
+    <comment>正在上传并解析文档…</comment>
+  </data>
+  <data name="Sc95e2a01a165c3cf" xml:space="preserve">
+    <value>DeepSeek could not parse the file: {0}</value>
+    <comment>DeepSeek 文件解析失败：{0}</comment>
+  </data>
+  <data name="Se6fda6196e854229" xml:space="preserve">
+    <value>DeepSeek did not return a usable file ID.</value>
+    <comment>DeepSeek 未返回可用的文件 ID。</comment>
+  </data>
+  <data name="Sfa02bf78f40af7a6" xml:space="preserve">
+    <value>Choose file for DeepSeek parsing</value>
+    <comment>选择 DeepSeek 云端解析文件</comment>
+  </data>
+  <data name="S89d5f9e39443f96a" xml:space="preserve">
+    <value>Upload and translate</value>
+    <comment>上传并翻译</comment>
+  </data>
+  <data name="Sf9724a98aff90820" xml:space="preserve">
+    <value>Supports PDF, Word, PowerPoint and common image formats up to 100 MiB. Upload and translate sends the file to DeepSeek, where parsing and translation may incur charges.</value>
+    <comment>支持 PDF、Word、PowerPoint 和常用图片格式，最大 100 MiB。点击“上传并翻译”会将文件发送到 DeepSeek，解析和翻译可能计费。</comment>
+  </data>
+  <data name="S856d39f3b3ff551e" xml:space="preserve">
+    <value>DeepSeek parses the source text in the cloud. A source preview is unavailable.</value>
+    <comment>源文本在 DeepSeek 云端解析，应用内不提供预览。</comment>
+  </data>
+  <data name="S0ebdb648f038c550" xml:space="preserve">
+    <value>The translation exceeded the model output limit. Split the document and try again.</value>
+    <comment>文档译文超过模型输出上限。请拆分文档后重试。</comment>
+  </data>
+  <data name="S0d9b66a419f17708" xml:space="preserve">
+    <value>You can also drop a file here</value>
+    <comment>也可以将文件拖到此处</comment>
+  </data>
+  <data name="S9ee42479805925ab" xml:space="preserve">
+    <value>The file will be uploaded to DeepSeek. Parsing and translation may incur charges.</value>
+    <comment>文件将上传至 DeepSeek，解析和翻译可能计费。</comment>
+  </data>
+  <data name="S4c1a0703a6b637a5" xml:space="preserve">
+    <value>Import locally (up to 5 MB)</value>
+    <comment>本地导入（最大 5 MB）</comment>
+  </data>
+  <data name="S92c0028a24a6c737" xml:space="preserve">
+    <value>DeepSeek parsing (PDF, Word, PowerPoint, images)</value>
+    <comment>DeepSeek 云端解析（PDF、Word、PPT、图片）</comment>
+  </data>
+  <data name="S8f192d655adaffa9" xml:space="preserve">
+    <value>Source preview is unavailable for cloud files.</value>
+    <comment>云端文件不提供源文本预览。</comment>
+  </data>
 </root>

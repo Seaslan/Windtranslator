@@ -1308,4 +1308,120 @@
     <value>导入文件失败：</value>
     <comment>导入文件失败：</comment>
   </data>
+  <data name="S2b48d1ec705653bf" xml:space="preserve">
+    <value>自动侧边栏</value>
+    <comment>自动侧边栏</comment>
+  </data>
+  <data name="Se94116577d244b24" xml:space="preserve">
+    <value>根据窗口宽度自动展开或收起侧边栏。关闭后仍可手动切换。</value>
+    <comment>根据窗口宽度自动展开或收起侧边栏。关闭后仍可手动切换。</comment>
+  </data>
+  <data name="S262150836f0a599e" xml:space="preserve">
+    <value>语言选择</value>
+    <comment>语言选择</comment>
+  </data>
+  <data name="S4f93fdcf15345103" xml:space="preserve">
+    <value>展开语言选择</value>
+    <comment>展开语言选择</comment>
+  </data>
+  <data name="S041dd3d4e309f8b6" xml:space="preserve">
+    <value>收起语言选择</value>
+    <comment>收起语言选择</comment>
+  </data>
+  <data name="S439065a15dd5e651" xml:space="preserve">
+    <value>朗读设置</value>
+    <comment>朗读设置</comment>
+  </data>
+  <data name="Sd1423b58d3cda805" xml:space="preserve">
+    <value>调整朗读时的语速、音高和音量。</value>
+    <comment>调整朗读时的语速、音高和音量。</comment>
+  </data>
+  <data name="Scd97a36868f31f60" xml:space="preserve">
+    <value>语速</value>
+    <comment>语速</comment>
+  </data>
+  <data name="S8fb65b97b8dc5af3" xml:space="preserve">
+    <value>音高</value>
+    <comment>音高</comment>
+  </data>
+  <data name="S8bf8b9780d342816" xml:space="preserve">
+    <value>音量</value>
+    <comment>音量</comment>
+  </data>
+  <data name="S7f0a0fda741c6220" xml:space="preserve">
+    <value>试听</value>
+    <comment>试听</comment>
+  </data>
+  <data name="Sba2e93e73037c71e" xml:space="preserve">
+    <value>恢复默认</value>
+    <comment>恢复默认</comment>
+  </data>
+  <data name="S5d29dc132bd12067" xml:space="preserve">
+    <value>这是一段朗读示例，你可以调整语速、音高和音量。</value>
+    <comment>这是一段朗读示例，你可以调整语速、音高和音量。</comment>
+  </data>
+  <data name="S34f835e0308db50c" xml:space="preserve">
+    <value>正在播放朗读示例。</value>
+    <comment>正在播放朗读示例。</comment>
+  </data>
+  <data name="Sb5d0b75882f32c53" xml:space="preserve">
+    <value>云端解析需要在 AI 翻译中选择 DeepSeek 官方接口的 deepseek-flash 模型。</value>
+    <comment>云端解析需要在 AI 翻译中选择 DeepSeek 官方接口的 deepseek-flash 模型。</comment>
+  </data>
+  <data name="S032a2e597c3888a8" xml:space="preserve">
+    <value>文件超过 DeepSeek 云端解析的 100 MiB 上限。</value>
+    <comment>文件超过 DeepSeek 云端解析的 100 MiB 上限。</comment>
+  </data>
+  <data name="S8bb8094d44bdbe74" xml:space="preserve">
+    <value>正在上传并解析文档…</value>
+    <comment>正在上传并解析文档…</comment>
+  </data>
+  <data name="Sc95e2a01a165c3cf" xml:space="preserve">
+    <value>DeepSeek 文件解析失败：{0}</value>
+    <comment>DeepSeek 文件解析失败：{0}</comment>
+  </data>
+  <data name="Se6fda6196e854229" xml:space="preserve">
+    <value>DeepSeek 未返回可用的文件 ID。</value>
+    <comment>DeepSeek 未返回可用的文件 ID。</comment>
+  </data>
+  <data name="Sfa02bf78f40af7a6" xml:space="preserve">
+    <value>选择 DeepSeek 云端解析文件</value>
+    <comment>选择 DeepSeek 云端解析文件</comment>
+  </data>
+  <data name="S89d5f9e39443f96a" xml:space="preserve">
+    <value>上传并翻译</value>
+    <comment>上传并翻译</comment>
+  </data>
+  <data name="Sf9724a98aff90820" xml:space="preserve">
+    <value>支持 PDF、Word、PowerPoint 和常用图片格式，最大 100 MiB。点击“上传并翻译”会将文件发送到 DeepSeek，解析和翻译可能计费。</value>
+    <comment>支持 PDF、Word、PowerPoint 和常用图片格式，最大 100 MiB。点击“上传并翻译”会将文件发送到 DeepSeek，解析和翻译可能计费。</comment>
+  </data>
+  <data name="S856d39f3b3ff551e" xml:space="preserve">
+    <value>源文本在 DeepSeek 云端解析，应用内不提供预览。</value>
+    <comment>源文本在 DeepSeek 云端解析，应用内不提供预览。</comment>
+  </data>
+  <data name="S0ebdb648f038c550" xml:space="preserve">
+    <value>文档译文超过模型输出上限。请拆分文档后重试。</value>
+    <comment>文档译文超过模型输出上限。请拆分文档后重试。</comment>
+  </data>
+  <data name="S0d9b66a419f17708" xml:space="preserve">
+    <value>也可以将文件拖到此处</value>
+    <comment>也可以将文件拖到此处</comment>
+  </data>
+  <data name="S9ee42479805925ab" xml:space="preserve">
+    <value>文件将上传至 DeepSeek，解析和翻译可能计费。</value>
+    <comment>文件将上传至 DeepSeek，解析和翻译可能计费。</comment>
+  </data>
+  <data name="S4c1a0703a6b637a5" xml:space="preserve">
+    <value>本地导入（最大 5 MB）</value>
+    <comment>本地导入（最大 5 MB）</comment>
+  </data>
+  <data name="S92c0028a24a6c737" xml:space="preserve">
+    <value>DeepSeek 云端解析（PDF、Word、PPT、图片）</value>
+    <comment>DeepSeek 云端解析（PDF、Word、PPT、图片）</comment>
+  </data>
+  <data name="S8f192d655adaffa9" xml:space="preserve">
+    <value>云端文件不提供源文本预览。</value>
+    <comment>云端文件不提供源文本预览。</comment>
+  </data>
 </root>

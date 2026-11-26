@@ -29,6 +29,9 @@
                     <SolidColorBrush x:Key="WindLayerBackgroundBrush" Color="#B3202020" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
+            <Style x:Key="WindStatusToastSurfaceStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

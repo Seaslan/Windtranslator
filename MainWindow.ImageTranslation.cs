@@ -167,15 +167,7 @@ public sealed partial class MainWindow
 
         var sourceLanguage = Languages[ImageTranslationState.SourceIndex];
         var targetLanguage = _imageTargetLanguages.ElementAtOrDefault(ImageTranslationState.TargetIndex) ?? Languages[3];
-        var systemPrompt = BuildDefaultPrompt(
-            sourceLanguage,
-            targetLanguage,
-            SettingsState.PromptStyle,
-            SettingsState.LanguageDetails);
-        if (!string.IsNullOrWhiteSpace(SettingsState.CustomPrompt))
-        {
-            systemPrompt += "\n\n补充要求：" + SettingsState.CustomPrompt.Trim();
-        }
+        var systemPrompt = BuildAiTranslationPrompt(sourceLanguage, targetLanguage);
 
         var providerKey = GetImageProvider();
         var endpoint = GetProviderEndpoint(providerKey);

@@ -77,6 +77,7 @@ public sealed class TranslationHistoryPageView : Component
                 (entry, _) => HistoryItem(entry.Text).WithKey($"{entry.Index}:{entry.Text}"))
             .ItemClick(entry => _store.ItemClicked(entry.Text))
             .Set(listView => listView.ItemContainerStyle = containerStyle)
+            .OnMountAdd(SavedTextItems.SuppressNativeItemHighlight)
             with { SelectionMode = ListViewSelectionMode.None };
 
         list = list

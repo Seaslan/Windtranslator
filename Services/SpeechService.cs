@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Media.SpeechSynthesis;
+using Windtranslator.Models;
 
 namespace Windtranslator.Services;
 
@@ -13,6 +14,7 @@ public sealed class SpeechOutputService
     private MediaPlayer? _player;
 
     public bool IsSpeaking { get; private set; }
+    public SpeechSettings Settings { get; set; } = SpeechSettings.Default;
 
     public event EventHandler? PlaybackEnded;
 
@@ -22,20 +24,25 @@ public sealed class SpeechOutputService
     {
         Stop();
 
-        if (languageTag is not null)
+        var synthesizer = Synthesizer;
+        var voice = SpeechSynthesizer.DefaultVoice;
+        if (!string.IsNullOrWhiteSpace(languageTag))
         {
             var languagePrefix = languageTag.Split('-')[0];
-            var voice = SpeechSynthesizer.AllVoices.FirstOrDefault(
-                    voice => string.Equals(voice.Language, languageTag, StringComparison.OrdinalIgnoreCase))
+            voice = SpeechSynthesizer.AllVoices.FirstOrDefault(
+                    candidate => string.Equals(candidate.Language, languageTag, StringComparison.OrdinalIgnoreCase))
                 ?? SpeechSynthesizer.AllVoices.FirstOrDefault(
-                    voice => voice.Language.StartsWith(languagePrefix + "-", StringComparison.OrdinalIgnoreCase));
-            if (voice is not null)
-            {
-                Synthesizer.Voice = voice;
-            }
+                    candidate => candidate.Language.StartsWith(languagePrefix + "-", StringComparison.OrdinalIgnoreCase))
+                ?? voice;
         }
 
-        var stream = await Synthesizer.SynthesizeTextToStreamAsync(text);
+        synthesizer.Voice = voice;
+        var settings = Settings;
+        synthesizer.Options.SpeakingRate = settings.Rate / 100.0;
+        synthesizer.Options.AudioPitch = settings.Pitch / 100.0;
+        synthesizer.Options.AudioVolume = settings.Volume / 100.0;
+
+        var stream = await synthesizer.SynthesizeTextToStreamAsync(text);
         var player = new MediaPlayer();
         player.MediaEnded += OnMediaEnded;
         player.Source = MediaSource.CreateFromStream(stream, stream.ContentType);

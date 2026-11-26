@@ -81,6 +81,23 @@ public sealed class FavoriteTranslation
     public string? SourceSpeechTag { get; set; }
 }
 
+public sealed record SpeechSettings(int Rate = 100, int Pitch = 100, int Volume = 100)
+{
+    public const int MinRate = 50;
+    public const int MaxRate = 200;
+    public const int MinPitch = 50;
+    public const int MaxPitch = 150;
+    public const int MinVolume = 0;
+    public const int MaxVolume = 100;
+
+    public static SpeechSettings Default { get; } = new();
+
+    public SpeechSettings Normalize() => new(
+        Math.Clamp(Rate, MinRate, MaxRate),
+        Math.Clamp(Pitch, MinPitch, MaxPitch),
+        Math.Clamp(Volume, MinVolume, MaxVolume));
+}
+
 public sealed class AppSettings
 {
     public string UiLanguage { get; set; } = "system";
@@ -126,6 +143,10 @@ public sealed class AppSettings
     public bool MicaBackdropEnabled { get; set; } = true;
 
     public bool AlwaysOnTop { get; set; }
+
+    public bool AutoSidebar { get; set; } = true;
+
+    public SpeechSettings Speech { get; set; } = SpeechSettings.Default;
 
     public bool EnterToTranslate { get; set; }
 

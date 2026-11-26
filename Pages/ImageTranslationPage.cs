@@ -23,6 +23,7 @@ public sealed record ImageTranslationPageState
     public IReadOnlyList<string> TargetNames { get; init; } = Array.Empty<string>();
     public int SourceIndex { get; init; }
     public int TargetIndex { get; init; } = -1;
+    public bool IsLanguageBarCollapsed { get; init; }
     public bool IsTranslating { get; init; }
     public bool IsClearConfirmationOpen { get; init; }
     public string Progress { get; init; } = string.Empty;
@@ -128,7 +129,8 @@ public sealed class ImageTranslationPageView(ImageTranslationPageStore store) : 
         };
         return Grid([GridSize.Star(), GridSize.Star()], [GridSize.Auto, GridSize.Star()],
                 TranslationLanguageBar.Create(sources, state.SourceIndex, store.SourceChanged,
-                    targets, state.TargetIndex, store.TargetChanged, !state.IsTranslating).Grid(columnSpan: 2),
+                    targets, state.TargetIndex, store.TargetChanged, !state.IsTranslating, state.IsLanguageBarCollapsed,
+                    () => store.Update(s => s with { IsLanguageBarCollapsed = !s.IsLanguageBarCollapsed })).Grid(columnSpan: 2),
                 input.Grid(row: 1), output.Grid(column: 1, row: 1), confirmation)
             .Set(grid => { grid.ColumnSpacing = 16; grid.RowSpacing = 16; }).Margin(16, 24, 16, 16);
     }

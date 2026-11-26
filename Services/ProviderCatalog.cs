@@ -174,7 +174,7 @@ public static class ProviderCatalog
             true),
         "千问" => new ProviderProfile(
             "千问",
-            "https://ws-hb89wnirs0jbftdm.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
             new[] { "qwen3.7-plus", "qwen3.7-flash", "qwen3.7-max" },
             true),
         "Kimi" => new ProviderProfile(

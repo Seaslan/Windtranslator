@@ -12,13 +12,14 @@ using Windtranslator.Models;
 
 namespace Windtranslator.Services;
 
-public sealed class TranslationService
+public sealed partial class TranslationService
 {
     private readonly HttpClient _httpClient;
 
-    public TranslationService(HttpClient httpClient)
+    public TranslationService(HttpClient httpClient, HttpClient? documentFilesClient = null)
     {
         _httpClient = httpClient;
+        _documentFilesClient = documentFilesClient ?? DeepSeekFilesClient;
     }
 
     public Task<string> TranslateAsync(
@@ -66,7 +67,7 @@ public sealed class TranslationService
 
     private async Task<string> SendChatAsync(
         string endpoint, string? apiKey, string payload, bool stream, bool image,
-        Action<string>? onTextUpdated, CancellationToken cancellationToken)
+        Action<string>? onTextUpdated, CancellationToken cancellationToken, bool document = false)
     {
         using var requestMessage = new HttpRequestMessage(HttpMethod.Post, BuildChatEndpoint(endpoint))
         {
@@ -88,7 +89,7 @@ public sealed class TranslationService
         if (!stream)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            return ReadJsonResponse(body, image, onTextUpdated, cancellationToken);
+            return ReadJsonResponse(body, image, onTextUpdated, cancellationToken, document);
         }
 
         await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -112,7 +113,7 @@ public sealed class TranslationService
                 if (start.StartsWith("{", StringComparison.Ordinal) || start.StartsWith("[", StringComparison.Ordinal))
                 {
                     var body = line + "\n" + await reader.ReadToEndAsync(cancellationToken);
-                    return ReadJsonResponse(body, image, onTextUpdated, cancellationToken);
+                    return ReadJsonResponse(body, image, onTextUpdated, cancellationToken, document);
                 }
             }
             if (line is null || line.Length == 0)
@@ -129,8 +130,8 @@ public sealed class TranslationService
                     {
                         try
                         {
-                            using var document = JsonDocument.Parse(data);
-                            var root = document.RootElement;
+                            using var responseJson = JsonDocument.Parse(data);
+                            var root = responseJson.RootElement;
                             var error = ExtractErrorMessage(data);
                             if (error is not null) throw RequestFailed(image, error);
                             if (TryGetContent(root, "delta", out var delta)) result.Append(delta);
@@ -139,6 +140,7 @@ public sealed class TranslationService
                                 && choices[0].TryGetProperty("finish_reason", out var reason)
                                 && reason.ValueKind == JsonValueKind.String)
                             {
+                                CheckDocumentFinishReason(document, reason);
                                 finishedChoice = true;
                             }
                         }
@@ -177,7 +179,7 @@ public sealed class TranslationService
     }
 
     private static string ReadJsonResponse(
-        string body, bool image, Action<string>? onTextUpdated, CancellationToken cancellationToken)
+        string body, bool image, Action<string>? onTextUpdated, CancellationToken cancellationToken, bool isDocument)
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -185,6 +187,8 @@ public sealed class TranslationService
             using var document = JsonDocument.Parse(body);
             if (TryGetContent(document.RootElement, "message", out var text) && !string.IsNullOrWhiteSpace(text))
             {
+                if (document.RootElement.GetProperty("choices")[0].TryGetProperty("finish_reason", out var reason))
+                    CheckDocumentFinishReason(isDocument, reason);
                 var translated = text.Trim();
                 onTextUpdated?.Invoke(translated);
                 return translated;
@@ -199,10 +203,16 @@ public sealed class TranslationService
         throw EmptyResponse(image);
     }
 
+    private static void CheckDocumentFinishReason(bool isDocument, JsonElement reason)
+    {
+        if (isDocument && reason.ValueKind == JsonValueKind.String && reason.GetString() == "length")
+            throw new InvalidOperationException(Localization.Text("文档译文超过模型输出上限。请拆分文档后重试。"));
+    }
+
     private static bool TryGetContent(JsonElement root, string messageProperty, out string text)
     {
         text = string.Empty;
-        if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array
             && choices.GetArrayLength() > 0 && choices[0].TryGetProperty(messageProperty, out var message)
             && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
         {
@@ -314,7 +324,7 @@ public sealed class TranslationService
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            if (root.TryGetProperty("error", out var error))
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("error", out var error))
             {
                 if (error.ValueKind == JsonValueKind.String)
                 {

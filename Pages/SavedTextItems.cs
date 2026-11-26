@@ -3,6 +3,7 @@ using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using System;
 using static Microsoft.UI.Reactor.Factories;
 
@@ -21,6 +22,14 @@ internal static class SavedTextItems
         },
     };
 
+    internal static void SuppressNativeItemHighlight(FrameworkElement list)
+    {
+        // The shared card draws pointer feedback inside its own outline. Leave native focus cues intact.
+        var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        list.Resources["ListViewItemBackgroundPointerOver"] = transparent;
+        list.Resources["ListViewItemBackgroundPressed"] = transparent;
+    }
+
     internal static Element Card(Element content) =>
         Component<SavedTextCardView, SavedTextCardProps>(new(content));
 }
@@ -37,14 +46,13 @@ internal sealed class SavedTextCardView : Component<SavedTextCardProps>
         var (isPressed, setPressed) = UseState(false);
         _setPressed = setPressed;
 
-        var background = isPressed
+        var feedback = isPressed
             ? Theme.Ref("SubtleFillColorTertiaryBrush")
-            : isHovered ? Theme.SubtleFill : Theme.Ref("WindCardBackgroundBrush");
+            : isHovered ? Theme.SubtleFill : Theme.Ref("SubtleFillColorTransparentBrush");
 
-        return Border(Props.Content)
+        return Border(Border(Props.Content).Padding(12).CornerRadius(7).Background(feedback))
             .Margin(0, 0, 0, 8)
-            .Padding(12)
-            .Background(background)
+            .Background(Theme.Ref("WindCardBackgroundBrush"))
             .WithBorder(Theme.Ref("WindCardStrokeBrush"), 1)
             .CornerRadius(8)
             .OnPointerEntered((_, _) => setHovered(true))

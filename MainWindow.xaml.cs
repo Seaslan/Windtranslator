@@ -162,7 +162,6 @@ public sealed partial class MainWindow : Window
         {
             _infoBarTimer?.Stop();
             StatusInfoBar.IsOpen = false;
-            StatusInfoBar.Visibility = Visibility.Collapsed;
         };
 
         InitializeUi();
@@ -1738,15 +1737,7 @@ public sealed partial class MainWindow : Window
             throw new InvalidOperationException(Localization.Text("请在供应商卡片中设置 API Key。"));
         }
 
-        var systemPrompt = BuildDefaultPrompt(
-            sourceLanguage,
-            targetLanguage,
-            SettingsState.PromptStyle,
-            SettingsState.LanguageDetails);
-        if (mode != 0 && !string.IsNullOrWhiteSpace(SettingsState.CustomPrompt))
-        {
-            systemPrompt += "\n\n补充要求：" + SettingsState.CustomPrompt.Trim();
-        }
+        var systemPrompt = BuildAiTranslationPrompt(sourceLanguage, targetLanguage);
 
         // Capture controls/settings on the UI thread; service startup, parsing and streaming run
         // in the background. Wait for each UI update so chunks stay ordered and callback errors
@@ -1857,18 +1848,25 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var languageTag = (HomeTargetLanguage)?.SpeechTag;
+        await SpeakTextAsync(text, HomeTargetLanguage?.SpeechTag, Localization.Text("正在朗读译文。"));
+    }
+
+    private async Task SpeakTextAsync(string text, string? languageTag, string playingMessage)
+    {
+        if (_isWindowClosed || HomeState.IsSynthesizing) return;
         _homeStore!.Update(state => state with { IsSynthesizing = true });
 
         try
         {
             ShowInfo(Localization.Text("正在合成语音..."), InfoBarSeverity.Informational);
             await _speechOutput.SpeakAsync(text, languageTag);
+            if (_isWindowClosed) { _speechOutput.Stop(); return; }
             SetSpeakingState(true);
-            ShowInfo(Localization.Text("正在朗读译文。"), InfoBarSeverity.Informational);
+            ShowInfo(playingMessage, InfoBarSeverity.Informational);
         }
         catch (Exception ex)
         {
+            if (_isWindowClosed) return;
             SetSpeakingState(false);
             ShowInfo(Localization.Text("无法播放语音：") + ex.Message, InfoBarSeverity.Error);
         }
@@ -2023,6 +2021,8 @@ public sealed partial class MainWindow : Window
         _settings.ThemeIndex = Math.Max(0, SettingsState.ThemeIndex);
         _settings.MicaBackdropEnabled = SettingsState.Mica;
         _settings.AlwaysOnTop = SettingsState.AlwaysOnTop;
+        _settings.AutoSidebar = SettingsState.AutoSidebar;
+        _settings.Speech = SettingsState.Speech;
         _settings.EnterToTranslate = SettingsState.EnterToTranslate;
         _settings.RealtimeTranslationEnabled = SettingsState.Realtime;
         _settings.TranslationHistoryLimit = NormalizeTranslationHistoryLimit(_settings.TranslationHistoryLimit);
@@ -2123,17 +2123,17 @@ public sealed partial class MainWindow : Window
         _infoBarTimer?.Stop();
         StatusInfoBar.Message = message;
         StatusInfoBar.Severity = severity;
-        StatusInfoBar.Visibility = Visibility.Visible;
+        StatusToastSurface.Visibility = Visibility.Visible;
         StatusInfoBar.IsOpen = true;
         _infoBarTimer?.Start();
     }
 
-    private string BuildDefaultPrompt(
-        LanguageOption source,
-        LanguageOption target,
-        int styleIndex = 0,
-        bool includeLanguageDetails = false)
-        => TranslationPromptBuilder.Build(source, target, styleIndex, includeLanguageDetails);
+    private string BuildAiTranslationPrompt(LanguageOption source, LanguageOption target)
+    {
+        var state = SettingsState;
+        var prompt = TranslationPromptBuilder.Build(source, target, state.PromptStyle, state.LanguageDetails);
+        return string.IsNullOrWhiteSpace(state.CustomPrompt) ? prompt : prompt + "\n\n补充要求：" + state.CustomPrompt.Trim();
+    }
 
     private static ProviderProfile GetProviderProfile(string provider) => ProviderCatalog.GetProfile(provider);
 

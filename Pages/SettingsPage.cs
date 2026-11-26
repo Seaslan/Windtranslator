@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Windtranslator.Services;
 using Windtranslator.Models;
 using static Microsoft.UI.Reactor.Factories;
@@ -56,6 +57,8 @@ public sealed record SettingsPageState
     public int ThemeIndex { get; init; }
     public bool Mica { get; init; }
     public bool AlwaysOnTop { get; init; }
+    public bool AutoSidebar { get; init; } = true;
+    public SpeechSettings Speech { get; init; } = SpeechSettings.Default;
     public bool EnterToTranslate { get; init; }
     public bool Realtime { get; init; }
     public DictionaryInfo? Dictionary { get; init; }
@@ -85,6 +88,7 @@ public sealed class SettingsPageStore
     public Action<string> UseOrDownloadOfflineModel { get; init; } = _ => { };
     public Action<string> DeleteOfflineModel { get; init; } = _ => { };
     public Action<string> DictionaryAction { get; init; } = _ => { };
+    public Func<Task> PreviewSpeech { get; init; } = () => Task.CompletedTask;
     public Action Subscribe(Action callback) { Changed += callback; return () => Changed -= callback; }
     public void Update(Func<SettingsPageState, SettingsPageState> update)
     {
@@ -121,7 +125,7 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
                     ProviderSettingsUi.Ai(store, state),
                     ImageSettings(state), LocalSettings(state), OfflineSettings(state),
                     SettingsUi.Section("Sa1a42cd9b16e2162").Margin(0, 16, 0, 0),
-                    General(state), Input(state), History(state), DictionarySettingsUi.Card(store, state), Realtime(state),
+                    General(state), Input(state), Speech(state), History(state), DictionarySettingsUi.Card(store, state), Realtime(state),
                     DictionarySettingsUi.ConfirmRemove(store, state),
                     ProviderSettingsUi.Dialog(store, state))
                     .MaxWidth(760).HAlign(HorizontalAlignment.Stretch))
@@ -220,7 +224,9 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
                     .Header(Localization.Get("S0e61f173997cf413")).MinWidth(0).HAlign(HorizontalAlignment.Stretch),
                 CheckBox(state.Mica, value => store.Edit(s => s with { Mica = value }), Localization.Get("Sa750b72486c0d855")),
                 SettingsUi.ToggleRow("Sa63886dd9f495cd7", state.AlwaysOnTop,
-                    value => store.Edit(s => s with { AlwaysOnTop = value }), "Sc6755fea10868a8d")));
+                    value => store.Edit(s => s with { AlwaysOnTop = value }), "Sc6755fea10868a8d"),
+                SettingsUi.ToggleRow("S2b48d1ec705653bf", state.AutoSidebar,
+                    value => store.Edit(s => s with { AutoSidebar = value }), "Se94116577d244b24")));
 
     private Element Input(SettingsPageState state) =>
         SettingsUi.Card(store, state, "input", "See2638183d3ea860", "S3e0d676d2d85073d", Icon(FontIcon("\uE765", fontSize: 20)),
@@ -230,6 +236,33 @@ public sealed class SettingsPageView(SettingsPageStore store) : Component
                 SettingsUi.Shortcut(Localization.Text(state.EnterToTranslate ? "翻译文本" : "插入换行"), "Enter"),
                 SettingsUi.Shortcut(Localization.Get("S656f978003f64dfe"), "Shift+Enter").IsVisible(state.EnterToTranslate),
                 SettingsUi.Shortcut(Localization.Get("S3bdb827c9c041bd1"), "Ctrl+T")));
+
+    private Element Speech(SettingsPageState state) =>
+        SettingsUi.Card(store, state, "speech", "S439065a15dd5e651", "Sd1423b58d3cda805", Icon(FontIcon("\uE767", fontSize: 20)),
+            VStack(8,
+                SpeechSlider("Scd97a36868f31f60", state.Speech.Rate, SpeechSettings.MinRate, SpeechSettings.MaxRate,
+                    value => store.Edit(s => s with { Speech = s.Speech with { Rate = value } })),
+                SpeechSlider("S8fb65b97b8dc5af3", state.Speech.Pitch, SpeechSettings.MinPitch, SpeechSettings.MaxPitch,
+                    value => store.Edit(s => s with { Speech = s.Speech with { Pitch = value } })),
+                SpeechSlider("S8bf8b9780d342816", state.Speech.Volume, SpeechSettings.MinVolume, SpeechSettings.MaxVolume,
+                    value => store.Edit(s => s with { Speech = s.Speech with { Volume = value } })),
+                HStack(8,
+                    Button(Localization.Get("S7f0a0fda741c6220"), async () => await store.PreviewSpeech()),
+                    Button(Localization.Get("Sba2e93e73037c71e"), () => store.Edit(s => s with { Speech = SpeechSettings.Default }))
+                        .IsEnabled(state.Speech != SpeechSettings.Default))));
+
+    private static Element SpeechSlider(string label, int value, int minimum, int maximum, Action<int> changed)
+    {
+        var title = Localization.Get(label);
+        return VStack(0,
+            Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
+                TextBlock(title).TextWrapping(),
+                TextBlock((value / 100.0).ToString("P0", Localization.Culture))
+                    .Foreground(Theme.SecondaryText).Grid(column: 1)),
+            Slider(value, minimum, maximum, next => changed((int)Math.Round(next)))
+                .AutomationName(title).HAlign(HorizontalAlignment.Stretch)
+                .Set(slider => { slider.StepFrequency = 5; slider.IsThumbToolTipEnabled = false; }));
+    }
 
     private Element History(SettingsPageState state) =>
         SettingsUi.Card(store, state, "history", "S25a4303fc7712d0a", "Sfd3e65ef362dee63", Icon("Clock"),

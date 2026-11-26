@@ -33,6 +33,7 @@ public sealed partial class MainWindow
     private Grid MiniWindowGrid = null!;
     private ContentControl MiniPageHost = null!;
     private InfoBar StatusInfoBar = null!;
+    private Border StatusToastSurface = null!;
     private ContentControl ClipboardTipHost = null!;
 
     private void BuildNativeShell()
@@ -40,7 +41,6 @@ public sealed partial class MainWindow
         var transparent = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
         WindowRoot = new Grid { Background = transparent };
         WindowRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        WindowRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         WindowRoot.PointerPressed += WindowRoot_PointerPressed;
 
         AcrylicFallbackLayer = new Border
@@ -49,7 +49,6 @@ public sealed partial class MainWindow
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
-        Grid.SetRowSpan(AcrylicFallbackLayer, 2);
 
         HomeNavigationItem = new NavigationViewItem { Icon = new SymbolIcon(Symbol.Home), Content = Localization.Get("S3e0d676d2d85073d"), Tag = "Home" };
         ImageNavigationItem = new NavigationViewItem { Icon = new SymbolIcon(Symbol.Pictures), Content = Localization.Get("S0c84c73f4b24b3b8"), Tag = "Image" };
@@ -131,17 +130,29 @@ public sealed partial class MainWindow
         StatusInfoBar = new InfoBar
         {
             IsOpen = false,
-            Visibility = Visibility.Collapsed,
             Severity = InfoBarSeverity.Informational,
-            Margin = new Thickness(16, 0, 16, 16),
             CornerRadius = new CornerRadius(8),
         };
-        Grid.SetRow(StatusInfoBar, 1);
+        StatusToastSurface = new Border
+        {
+            Style = (Style)Application.Current.Resources["WindStatusToastSurfaceStyle"],
+            Child = StatusInfoBar,
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(16, 0, 16, 16),
+            CornerRadius = StatusInfoBar.CornerRadius,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        StatusInfoBar.Closed += (_, _) =>
+        {
+            _infoBarTimer?.Stop();
+            StatusToastSurface.Visibility = Visibility.Collapsed;
+        };
         ClipboardTipHost = Host();
         WindowRoot.Children.Add(AcrylicFallbackLayer);
         WindowRoot.Children.Add(SidebarNavigationView);
         WindowRoot.Children.Add(MiniWindowGrid);
-        WindowRoot.Children.Add(StatusInfoBar);
+        // Overlay notifications so opening them does not resize the page content.
+        WindowRoot.Children.Add(StatusToastSurface);
         WindowRoot.Children.Add(ClipboardTipHost);
         Content = WindowRoot;
     }

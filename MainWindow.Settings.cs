@@ -23,6 +23,9 @@ public sealed partial class MainWindow
             DeleteModel = DeleteProviderModel,
             DialogClosed = CloseProviderDialog,
             DictionaryAction = HandleDictionaryAction,
+            PreviewSpeech = () => SpeakTextAsync(
+                Localization.Text("这是一段朗读示例，你可以调整语速、音高和音量。"), Localization.Culture.Name,
+                Localization.Text("正在播放朗读示例。")),
             RefreshLocalModels = () => RefreshLocalModelsButton_Click(this, new RoutedEventArgs()),
             RefreshOfflineModels = async () => await RefreshOfflineModelsAsync(showError: true),
             UseOrDownloadOfflineModel = async id => { if (_offlineModelItems.TryGetValue(id, out var model)) await UseOrDownloadOfflineModelAsync(model); },
@@ -35,6 +38,7 @@ public sealed partial class MainWindow
     private void InitializeGeneralSettings()
     {
         _settings.TranslationHistoryLimit = NormalizeTranslationHistoryLimit(_settings.TranslationHistoryLimit);
+        _speechOutput.Settings = _settings.Speech;
         _settingsStore!.Update(state => state with
         {
             AiEnabled = _settings.AiTranslationEnabled, RememberKeys = _settings.RememberKeys,
@@ -45,9 +49,23 @@ public sealed partial class MainWindow
             UiLanguageIndex = _settings.UiLanguage switch { "zh-CN" => 1, "en-US" => 2, _ => 0 },
             ThemeIndex = Math.Clamp(_settings.ThemeIndex, 0, 2),
             Mica = _settings.MicaBackdropEnabled, AlwaysOnTop = _settings.AlwaysOnTop,
+            AutoSidebar = _settings.AutoSidebar,
+            Speech = _settings.Speech,
             EnterToTranslate = _settings.EnterToTranslate, Realtime = _settings.RealtimeTranslationEnabled,
             HistoryLimitIndex = Array.IndexOf(TranslationHistoryLimits, _settings.TranslationHistoryLimit),
         });
+        ApplyAutoSidebar();
+    }
+
+    private void ApplyAutoSidebar()
+    {
+        var automatic = SettingsState.AutoSidebar;
+        var isPaneOpen = SidebarNavigationView.IsPaneOpen;
+        SidebarNavigationView.PaneDisplayMode = automatic
+            ? Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode.Auto
+            : Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode.Left;
+        // Changing display mode can open the pane. Preserve the user's current state when disabling adaptation.
+        if (!automatic) SidebarNavigationView.IsPaneOpen = isPaneOpen;
     }
 
     private void AliyunKeyChanged(string value, bool secret)
@@ -88,10 +106,14 @@ public sealed partial class MainWindow
         if (before.AiEnabled != after.AiEnabled) SetTranslationModeEnabled(1, after.AiEnabled);
         if (before.ApiEnabled != after.ApiEnabled) SetTranslationModeEnabled(0, after.ApiEnabled);
         if (before.RememberAliyun != after.RememberAliyun) AliyunRememberKeyCheckBox_Changed(this, new RoutedEventArgs());
+        if (before.Speech != after.Speech) _speechOutput.Settings = after.Speech;
         SaveSettings();
+        if (before.ProviderEndpoint != after.ProviderEndpoint || before.AiProviderIndex != after.AiProviderIndex
+            || before.AiModelIndex != after.AiModelIndex) UpdateFileModeAvailability();
         if (before.ThemeIndex != after.ThemeIndex) ApplyTheme();
         if (before.Mica != after.Mica) ApplyMicaBackdrop();
         if (before.AlwaysOnTop != after.AlwaysOnTop) ApplyAlwaysOnTop();
+        if (before.AutoSidebar != after.AutoSidebar) ApplyAutoSidebar();
         if (before.UiLanguageIndex != after.UiLanguageIndex)
             ShowInfo(Localization.Text("语言设置已保存，请重新启动应用以应用更改。"), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational);
         if (!before.EnterToTranslate && after.EnterToTranslate)

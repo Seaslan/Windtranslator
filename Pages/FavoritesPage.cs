@@ -63,6 +63,7 @@ public sealed class FavoritesPageView : Component
                 (favorite, _) => FavoriteItem(favorite, state.IsInteractive).WithKey(FavoriteKey(favorite)))
             .ItemClick(favorite => _store.ItemClicked(favorite))
             .Set(listView => listView.ItemContainerStyle = containerStyle)
+            .OnMountAdd(SavedTextItems.SuppressNativeItemHighlight)
             with { SelectionMode = ListViewSelectionMode.None };
 
         list = list
